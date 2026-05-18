@@ -8,6 +8,7 @@
     </div>
   </div>
   <form method="post" class="auth-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-group">
       <label class="form-label" for="username">Usuario</label>
       <input type="text" class="form-control auth-input" id="username" name="username" placeholder="Ingresa tu usuario" autocomplete="username" required>

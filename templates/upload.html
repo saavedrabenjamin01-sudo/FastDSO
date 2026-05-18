@@ -15,6 +15,7 @@
             data-loader-title="Generando Distribución"
             data-loader-msg="Procesando solicitud y calculando distribución sugerida..."
             data-loader-icon="truck">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         {% if require_stock_confirm %}
         <div class="alert alert-warning d-flex align-items-start gap-2 mb-3" style="border-radius:10px;">
@@ -229,6 +230,7 @@
         <p class="small text-muted mb-2">Folio: {{ pending_meta.get('folio') }}</p>
         {% endif %}
         <form method="POST" action="{{ url_for('generate_from_pending') }}" id="pendingGenForm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-warning btn-sm w-100 fw-bold" id="btnGeneratePending">
             <i class="bi bi-play-fill me-1"></i>Generar distribución ahora ({{ pending_skus|length }} SKUs)
           </button>
@@ -401,6 +403,7 @@ function aiPrefillParams() {
       <div class="modal-footer justify-content-center gap-2">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
         <form method="post" action="{{ url_for('reset_sales') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-danger"><i class="bi bi-trash3 me-1"></i>Sí, reiniciar</button>
         </form>
       </div>

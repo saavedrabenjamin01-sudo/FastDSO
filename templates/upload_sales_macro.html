@@ -16,6 +16,7 @@
               data-loader-title="Procesando Ventas Macro"
               data-loader-msg="Agregando ventas semanales al catálogo global..."
               data-loader-icon="database">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
           <div class="upload-row">
             <div class="upload-field upload-field-half">

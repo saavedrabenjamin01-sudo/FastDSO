@@ -47,6 +47,7 @@
       </div>
       <div class="card-body">
         <form action="{{ url_for('admin_create_role') }}" method="POST">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="mb-2">
             <input type="text" name="name" class="form-control form-control-sm"
                    placeholder="Nombre del perfil" required>
@@ -110,6 +111,7 @@
 
     <!-- Permission matrix form -->
     <form action="{{ url_for('admin_role_save_permissions', role_id=selected_role.id) }}" method="POST" id="permsForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="card mb-3">
         <div class="card-header d-flex justify-content-between align-items-center">
           <h6 class="mb-0"><i class="bi bi-toggles me-1"></i>Permisos del perfil</h6>
@@ -231,6 +233,7 @@
   <div class="modal-dialog">
     <div class="modal-content">
       <form action="{{ url_for('admin_role_update', role_id=selected_role.id) }}" method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-header">
           <h5 class="modal-title">Editar perfil: {{ selected_role.name }}</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
