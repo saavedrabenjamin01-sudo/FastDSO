@@ -1,4 +1,5 @@
 import os
+import secrets
 import io
 import uuid
 import math
@@ -155,7 +156,18 @@ BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 load_dotenv(os.path.join(BASE_DIR, '.env'))
 
 app = Flask(__name__)  # ✅ primero se crea app
-app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'dev-secret')
+_flask_env = os.getenv('FLASK_ENV', 'production')
+_secret_key = os.getenv('SECRET_KEY')
+if not _secret_key:
+    if _flask_env == 'development':
+        _secret_key = secrets.token_hex(32)
+        print(f"[WARN] SECRET_KEY no definida. Usando clave temporal: {_secret_key}")
+    else:
+        raise RuntimeError(
+            "SECRET_KEY debe estar definida en el entorno. "
+            "Configúrala en .env o como variable de entorno del sistema."
+        )
+app.config['SECRET_KEY'] = _secret_key
 
 db_path = os.path.join(BASE_DIR, 'app.db')  # ✅ app.db junto a app.py
 
@@ -25520,4 +25532,8 @@ if __name__ == "__main__":
     with app.app_context():
         init_database()
 
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(
+        host=os.getenv('FLASK_HOST', '127.0.0.1'),
+        port=int(os.getenv('FLASK_PORT', '5000')),
+        debug=os.getenv('FLASK_DEBUG', '0') == '1',
+    )
