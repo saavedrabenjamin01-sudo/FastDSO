@@ -178,6 +178,7 @@ if CSRF_ENABLED:
     print("[CSRF] Protección activa")
 else:
     csrf = None
+    app.jinja_env.globals['csrf_token'] = lambda: ''
     print("[WARN] CSRF desactivado - SOLO para migración. Activar con CSRF_ENABLED=1")
 
 db_path = os.path.join(BASE_DIR, 'app.db')  # ✅ app.db junto a app.py
