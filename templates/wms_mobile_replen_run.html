@@ -35,6 +35,7 @@
       </div>
 
       <form method="POST" action="{{ url_for('wms_mobile_replenishment_confirm', run_id=run.id, task_id=current.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div style="margin-bottom:10px;">
           <label style="display:block; font-size:.78rem; font-weight:700; color:#374151; margin-bottom:4px;">
             <i class="bi bi-upc-scan"></i> Escanear origen

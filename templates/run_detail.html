@@ -271,7 +271,7 @@ function aiGenerate() {
   document.getElementById('aiError').style.display = 'none';
   document.getElementById('aiResult').style.display = 'none';
 
-  fetch('/ai/run/' + RUN_ID + '/generate', { method: 'POST', headers: {'Content-Type': 'application/json'} })
+  fetch('/ai/run/' + RUN_ID + '/generate', { method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken()} })
     .then(function(r) { return r.json().then(function(d) { return {ok: r.ok, data: d}; }); })
     .then(function(res) {
       document.getElementById('aiLoading').style.display = 'none';

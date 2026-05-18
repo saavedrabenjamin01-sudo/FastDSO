@@ -312,6 +312,8 @@ document.addEventListener('DOMContentLoaded', function() {
     
     xhr.open('POST', form.action || window.location.href, true);
     xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+    var _csrf = getCsrfToken();
+    if (_csrf) { xhr.setRequestHeader('X-CSRFToken', _csrf); }
     xhr.send(formData);
   }
 

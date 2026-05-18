@@ -11,6 +11,7 @@
   </div>
 
   <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="card mb-3">
       <div class="card-header"><strong>Waves disponibles</strong> ({{ waves|length }})</div>
       <div class="table-responsive" style="max-height:500px;overflow:auto">

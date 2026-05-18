@@ -13,6 +13,7 @@
       </a>
       {% if run.status not in ('CLOSED',) %}
       <form method="POST" action="{{ url_for('wms_replenishment_close', run_id=run.id) }}" onsubmit="return confirm('¿Cerrar run?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn btn-outline-dark"><i class="bi bi-lock"></i> Cerrar run</button>
       </form>
       {% endif %}
@@ -37,6 +38,7 @@
       <div class="card shadow-sm h-100"><div class="card-body">
         <small class="text-muted">Asignar a operador</small>
         <form method="POST" action="{{ url_for('wms_replenishment_assign', run_id=run.id) }}" class="d-flex gap-2 mt-1">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <select class="form-select form-select-sm" name="assigned_to_user_id" {% if run.status not in ('DRAFT','ASSIGNED') %}disabled{% endif %}>
             <option value="">— Sin asignar —</option>
             {% for u in operators %}
@@ -86,10 +88,12 @@
             <td>
               {% if t.status in ('OPEN','IN_PROGRESS') %}
               <form method="POST" action="{{ url_for('wms_replenishment_confirm_task', run_id=run.id, task_id=t.id) }}" class="d-inline-flex gap-1">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="number" min="1" max="{{ t.qty_suggested }}" name="qty_confirmed" value="{{ t.qty_suggested }}" class="form-control form-control-sm" style="width:78px">
                 <button class="btn btn-success btn-sm"><i class="bi bi-check"></i></button>
               </form>
               <form method="POST" action="{{ url_for('wms_replenishment_cancel_task', run_id=run.id, task_id=t.id) }}" class="d-inline" onsubmit="return confirm('¿Cancelar tarea?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button class="btn btn-outline-danger btn-sm"><i class="bi bi-x"></i></button>
               </form>
               {% endif %}

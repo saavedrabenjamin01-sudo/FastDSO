@@ -32,6 +32,7 @@
       <div class="col-auto ms-auto">
         {% if all_done %}
         <form method="post" action="{{ url_for('wms_wave_finish_picking', wave_id=wave.id) }}" class="d-inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn btn-success"><i class="bi bi-check2-all"></i> Finalizar Picking</button>
         </form>
         {% endif %}
@@ -74,6 +75,7 @@
             <td class="text-end fw-semibold">{{ "{:,}".format(t.qty_requested) }}</td>
             <td>
               <form method="post" action="{{ url_for('wms_wave_pick_task', wave_id=wave.id, task_id=t.id) }}" class="d-flex gap-1 align-items-center justify-content-center">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="number" name="picked_qty" value="{{ t.qty_picked or 0 }}" min="0" max="{{ t.qty_requested }}"
                        class="form-control form-control-sm text-center" style="width:70px;">
                 <button type="submit" class="btn btn-sm btn-outline-primary" title="Guardar"><i class="bi bi-check"></i></button>

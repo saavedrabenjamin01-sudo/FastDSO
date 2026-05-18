@@ -109,6 +109,7 @@
           {% elif can_manage and status == 'APPROVED' %}
           <div class="kanban-card-wms mb-1">
             <form method="post" action="{{ url_for('planner_ensure_wave', plan_id=plan.id) }}" style="display:inline;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="btn btn-xs btn-outline-warning" style="font-size:0.6rem; padding:1px 5px;" title="Crear o recuperar pick wave">
                 <i class="bi bi-lightning"></i> Crear Wave
               </button>
@@ -119,16 +120,19 @@
             {% set is_blocked = (plan.urgency == 'MEDIUM' and not can_start_medium) or (plan.urgency == 'LOW' and not can_start_low) %}
             {% if can_operate and status == 'APPROVED' %}
             <form method="post" action="{{ url_for('planner_take', plan_id=plan.id) }}" style="display:inline;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="btn btn-xs btn-success" {% if is_blocked %}disabled title="Bloqueado por folios de mayor prioridad"{% endif %}><i class="bi bi-hand-index"></i> Tomar</button>
             </form>
             {% endif %}
             {% if can_operate and status == 'IN_PROGRESS' %}
             <form method="post" action="{{ url_for('planner_pack', plan_id=plan.id) }}" style="display:inline;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="btn btn-xs btn-info" {% if is_blocked %}disabled title="Bloqueado por folios de mayor prioridad"{% endif %}><i class="bi bi-box-seam"></i> Empacar</button>
             </form>
             {% endif %}
             {% if can_operate and status == 'PACKED' %}
             <form method="post" action="{{ url_for('planner_dispatch', plan_id=plan.id) }}" style="display:inline;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="btn btn-xs btn-warning" {% if is_blocked %}disabled title="Bloqueado por folios de mayor prioridad"{% endif %}><i class="bi bi-truck"></i> Despachar</button>
             </form>
             {% endif %}
@@ -287,6 +291,7 @@
           {% endif %}
           {% if w.status == 'PICKED' %}
           <form method="post" action="{{ url_for('wms_wave_close', wave_id=w.id) }}" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="btn btn-xs btn-outline-dark"><i class="bi bi-check2-square"></i> Cerrar</button>
           </form>
           {% endif %}
@@ -342,6 +347,7 @@
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
       <form id="closeModalForm" method="post" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-header">
           <h5 class="modal-title"><i class="bi bi-check-circle"></i> Cerrar Folio: <span id="closeModalFolio"></span></h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -382,6 +388,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <form id="webWavePickerForm" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
           <p class="text-muted small">Wave: <strong id="webWavePickerRef"></strong></p>
           <label class="form-label fw-semibold">Operador</label>
@@ -411,6 +418,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <form id="kanbanPickerForm" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="next" value="planner">
         <div class="modal-body">
           <p class="text-muted small">Folio: <strong id="kanbanPickerFolio"></strong></p>

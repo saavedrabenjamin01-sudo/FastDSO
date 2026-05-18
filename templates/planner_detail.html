@@ -158,6 +158,7 @@
       </div>
       <div class="card-body">
         <form method="post" action="{{ url_for('planner_notes', plan_id=plan.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <textarea name="notes_warehouse" class="form-control mb-3" rows="3" placeholder="Añadir notas del almacén...">{{ plan.notes_warehouse or '' }}</textarea>
           <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-save"></i> Guardar Notas</button>
         </form>
@@ -184,14 +185,17 @@
       <div class="card-body d-grid gap-2">
         {% if plan.status == 'APPROVED' %}
         <form method="post" action="{{ url_for('planner_take', plan_id=plan.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-success w-100"><i class="bi bi-hand-index"></i> Tomar Plan</button>
         </form>
         {% elif plan.status == 'IN_PROGRESS' %}
         <form method="post" action="{{ url_for('planner_pack', plan_id=plan.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-info w-100"><i class="bi bi-box-seam"></i> Marcar como Empacado</button>
         </form>
         {% elif plan.status == 'PACKED' %}
         <form method="post" action="{{ url_for('planner_dispatch', plan_id=plan.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-warning w-100"><i class="bi bi-truck"></i> Marcar como Despachado</button>
         </form>
         {% elif plan.status == 'DISPATCHED' %}
@@ -268,6 +272,7 @@
         </div>
         {% if can_manage and plan.status in ('APPROVED', 'IN_PROGRESS') %}
         <form method="post" action="{{ url_for('planner_ensure_wave', plan_id=plan.id) }}" class="mt-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-sm btn-outline-warning w-100">
             <i class="bi bi-lightning"></i> Crear / Recuperar Wave
           </button>
@@ -378,6 +383,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <form method="post" action="{{ url_for('planner_assign_picker', plan_id=plan.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
           <p class="text-muted small">Asigna un operador de almacén para ejecutar la Pick Wave <strong>#{{ latest_wave.id }}</strong> del folio <strong>{{ plan.folio }}</strong>.</p>
           <label class="form-label fw-semibold">Operador</label>
@@ -407,6 +413,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <form method="post" action="{{ url_for('planner_close', plan_id=plan.id) }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
 
           {# ── Actual picked summary ── #}
@@ -604,7 +611,7 @@
     btnCerrar.textContent = 'Cerrando...';
     fetch('/api/wms/waves/' + waveId + '/close', {
       method: 'POST',
-      headers: {'X-CSRFToken': '{{ csrf_token() if csrf_token is defined else "" }}'}
+      headers: {'X-CSRFToken': getCsrfToken()}
     })
     .then(function(r) { return r.json(); })
     .then(function(data) {

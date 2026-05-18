@@ -129,6 +129,7 @@
               {% endif %}
               {% if w.status == 'PICKED' %}
               <form method="post" action="{{ url_for('wms_wave_close', wave_id=w.id) }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button class="btn btn-sm btn-outline-dark"><i class="bi bi-check2-square"></i> Cerrar</button>
               </form>
               {% endif %}
@@ -180,6 +181,7 @@
   <div class="modal-dialog modal-sm">
     <div class="modal-content">
       <form method="post" action="{{ url_for('wms_wave_assign', wave_id=w.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-header">
           <h6 class="modal-title">Asignar Wave #{{ w.id }}</h6>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>

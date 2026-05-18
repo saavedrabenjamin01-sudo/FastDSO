@@ -21,6 +21,7 @@
 {% endif %}
 
 <form method="post" enctype="multipart/form-data" id="manualWaveForm">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
   <div class="row g-3 mb-4">
 

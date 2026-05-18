@@ -1053,6 +1053,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     fetch('/api/forecast/batch', {
       method: 'POST',
+      headers: { 'X-CSRFToken': getCsrfToken() },
       body: formData
     })
     .then(res => res.json())

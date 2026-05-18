@@ -12,6 +12,7 @@
 
   <div class="query-card">
     <form method="post" action="{{ url_for('wms_cycle_counts_create') }}" class="row g-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
       <div class="col-md-6">
         <label class="form-label fw-semibold">Warehouse</label>

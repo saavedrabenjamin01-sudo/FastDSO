@@ -60,9 +60,11 @@
   {% if run.status in ['DRAFT','IN_PROGRESS'] %}
   <div class="d-flex gap-2">
     <form method="post" action="{{ url_for('wms_receiving_confirm', run_id=run.id) }}" onsubmit="return confirm('¿Confirmar recepción y actualizar inventario?');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn btn-success"><i class="bi bi-check2-circle"></i> Confirmar recepción</button>
     </form>
     <form method="post" action="{{ url_for('wms_receiving_cancel', run_id=run.id) }}" onsubmit="return confirm('¿Cancelar recepción?');">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn btn-outline-danger"><i class="bi bi-x-circle"></i> Cancelar</button>
     </form>
   </div>

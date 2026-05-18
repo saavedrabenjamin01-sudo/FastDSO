@@ -80,7 +80,8 @@
             data-loader-title="Analizando Stock Lento"
             data-loader-msg="Evaluando ciclo de vida de productos y generando sugerencias..."
             data-loader-icon="store-transfer">
-        
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
         <div class="slow-params-grid">
           <div class="slow-field">
             <label class="slow-label">Ventana historial (semanas)</label>
@@ -544,6 +545,7 @@
         Sube un archivo Excel/CSV con fechas de última compra o última venta para mejorar la precisión del análisis.
       </p>
       <form method="POST" action="{{ url_for('upload_lifecycle') }}" enctype="multipart/form-data" class="slow-upload-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="slow-upload-row">
           <select name="upload_type" class="form-select slow-upload-select">
             <option value="global">Global (última compra/venta por SKU)</option>

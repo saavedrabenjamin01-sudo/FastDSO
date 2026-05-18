@@ -75,6 +75,7 @@ Contar
 </div>
 
 <form method="post" action="{{ url_for('wms_mobile_count_task', run_id=run.id, task_id=task.id) }}" class="ct-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <label class="form-label fw-bold mb-2" style="font-size:.85rem;">Cantidad contada físicamente</label>
   <input type="number" name="counted_qty" class="ct-input" min="0" step="1" required autofocus
          value="{% if task.counted_qty is not none %}{{ task.counted_qty }}{% endif %}"
