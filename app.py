@@ -19,6 +19,7 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_login import (
     LoginManager, login_user, login_required, logout_user, current_user, UserMixin
 )
+from flask_wtf.csrf import CSRFProtect
 
 import re as _re_module
 from decimal import Decimal, InvalidOperation
@@ -168,6 +169,16 @@ if not _secret_key:
             "Configúrala en .env o como variable de entorno del sistema."
         )
 app.config['SECRET_KEY'] = _secret_key
+
+# ------------------ CSRF ------------------
+CSRF_ENABLED = os.getenv('CSRF_ENABLED', '0') == '1'
+app.config['WTF_CSRF_TIME_LIMIT'] = None
+if CSRF_ENABLED:
+    csrf = CSRFProtect(app)
+    print("[CSRF] Protección activa")
+else:
+    csrf = None
+    print("[WARN] CSRF desactivado - SOLO para migración. Activar con CSRF_ENABLED=1")
 
 db_path = os.path.join(BASE_DIR, 'app.db')  # ✅ app.db junto a app.py
 
