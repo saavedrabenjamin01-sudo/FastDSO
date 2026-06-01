@@ -71,7 +71,7 @@ document.addEventListener('DOMContentLoaded', function() {
         {% endif %}
       </div>
       <div class="modal-footer justify-content-center">
-        <a href="{{ url_for('stock_query') }}" class="btn btn-outline-primary"><i class="bi bi-search me-1"></i>Ver Stock</a>
+        <a href="{{ url_for('uploads.stock_query') }}" class="btn btn-outline-primary"><i class="bi bi-search me-1"></i>Ver Stock</a>
         <button type="button" class="btn btn-success" data-bs-dismiss="modal"><i class="bi bi-plus-lg me-1"></i>Cargar Otro</button>
       </div>
     </div>
@@ -239,7 +239,7 @@ document.addEventListener('DOMContentLoaded', function() {
       </div>
       <div class="modal-footer justify-content-center gap-2">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-        <form method="post" action="{{ url_for('reset_store_stock') }}">
+        <form method="post" action="{{ url_for('uploads.reset_store_stock') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-danger"><i class="bi bi-trash3 me-1"></i>Sí, reiniciar</button>
         </form>

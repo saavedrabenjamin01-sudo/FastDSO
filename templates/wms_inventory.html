@@ -348,7 +348,7 @@
               {% endif %}
             </td>
             <td class="text-center text-nowrap">
-              <a href="{{ url_for('stock_query') }}?q={{ item.sku }}"
+              <a href="{{ url_for('uploads.stock_query') }}?q={{ item.sku }}"
                  class="btn btn-sm btn-outline-secondary" title="Ver en Consulta de Stock">
                 <i class="bi bi-eye"></i>
               </a>
@@ -406,7 +406,7 @@
         <i class="bi bi-building query-empty-icon query-empty-icon-warn"></i>
         <div class="query-empty-title">Aún no hay inventario en WMS</div>
         <div class="query-empty-hint">Carga Stock CD con columnas de ubicación/pallets o registra un ingreso.</div>
-        <a href="{{ url_for('upload_stock_cd') }}" class="btn btn-sm btn-primary mt-2">
+        <a href="{{ url_for('uploads.upload_stock_cd') }}" class="btn btn-sm btn-primary mt-2">
           <i class="bi bi-upload me-1"></i>Cargar Stock CD
         </a>
       </div>

@@ -149,7 +149,7 @@
                   <i class="bi bi-flag"></i>
                 </button>
                 {% endif %}
-                <a href="{{ url_for('stock_query') }}?sku={{ item.sku }}" class="btn btn-outline-secondary" title="Ver en Stock Query">
+                <a href="{{ url_for('uploads.stock_query') }}?sku={{ item.sku }}" class="btn btn-outline-secondary" title="Ver en Stock Query">
                   <i class="bi bi-search"></i>
                 </a>
                 <a href="{{ url_for('alerts_page') }}?sku={{ item.sku }}" class="btn btn-outline-primary" title="Ver Alertas">

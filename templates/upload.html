@@ -229,7 +229,7 @@
         {% if pending_meta and pending_meta.get('folio') %}
         <p class="small text-muted mb-2">Folio: {{ pending_meta.get('folio') }}</p>
         {% endif %}
-        <form method="POST" action="{{ url_for('generate_from_pending') }}" id="pendingGenForm">
+        <form method="POST" action="{{ url_for('uploads.generate_from_pending') }}" id="pendingGenForm">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-warning btn-sm w-100 fw-bold" id="btnGeneratePending">
             <i class="bi bi-play-fill me-1"></i>Generar distribución ahora ({{ pending_skus|length }} SKUs)
@@ -402,7 +402,7 @@ function aiPrefillParams() {
       </div>
       <div class="modal-footer justify-content-center gap-2">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-        <form method="post" action="{{ url_for('reset_sales') }}">
+        <form method="post" action="{{ url_for('uploads.reset_sales') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-danger"><i class="bi bi-trash3 me-1"></i>Sí, reiniciar</button>
         </form>

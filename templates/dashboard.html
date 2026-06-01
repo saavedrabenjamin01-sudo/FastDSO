@@ -255,7 +255,7 @@
               <div class="dashv1-panel-tools">
                 {% if current_user.has_permission('admin:reset') %}
                 <div class="dash-quick-actions">
-                  <form method="post" action="{{ url_for('reset_predictions') }}" onsubmit="return confirm('¿Eliminar TODAS las distribuciones?')">
+                  <form method="post" action="{{ url_for('uploads.reset_predictions') }}" onsubmit="return confirm('¿Eliminar TODAS las distribuciones?')">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="qa-btn" title="Reset distribuciones"><i class="bi bi-diagram-3"></i></button>
                   </form>
@@ -263,7 +263,7 @@
                 {% endif %}
                 <input class="form-control form-control-sm dashv1-search" placeholder="Buscar SKU" value="{{ pred_search if pred_search is defined else '' }}" onkeydown="if(event.key==='Enter'){event.preventDefault();updateParam('pred_search', this.value, 'pred_page');}">
                 {% if selected_run_id %}
-                  <a class="btn btn-primary dashv1-btn-export" href="{{ url_for('export_predictions', run_id=selected_run_id) }}">Exportar</a>
+                  <a class="btn btn-primary dashv1-btn-export" href="{{ url_for('uploads.export_predictions', run_id=selected_run_id) }}">Exportar</a>
                 {% else %}
                   <button class="btn btn-outline-secondary dashv1-btn-export" disabled>Exportar</button>
                 {% endif %}

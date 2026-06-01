@@ -32,7 +32,7 @@
   </div>
 
   <div class="query-card mb-3">
-    <form method="get" action="{{ url_for('stock_query') }}" id="sqForm">
+    <form method="get" action="{{ url_for('uploads.stock_query') }}" id="sqForm">
       <div class="row g-2 align-items-end">
         <div class="col-md-4">
           <label class="form-label fw-semibold" style="font-size:.82rem;">Buscar SKU / Nombre / Categoría</label>
@@ -149,19 +149,19 @@
       </select>
     </div>
     <nav class="runs-pagination-nav">
-      <a href="{{ url_for('stock_query', page=pagination.prev_num or 1, per_page=per_page, search=search, category=category_filter, with_stock='1' if show_with_stock else '', broken='1' if show_broken else '', blocked='1' if show_blocked else '', no_movement='1' if show_no_movement else '', overstock='1' if show_overstock else '') }}"
+      <a href="{{ url_for('uploads.stock_query', page=pagination.prev_num or 1, per_page=per_page, search=search, category=category_filter, with_stock='1' if show_with_stock else '', broken='1' if show_broken else '', blocked='1' if show_blocked else '', no_movement='1' if show_no_movement else '', overstock='1' if show_overstock else '') }}"
          class="runs-page-btn {% if not pagination.has_prev %}disabled{% endif %}">
         <i class="bi bi-chevron-left"></i>
       </a>
       {% for p in pagination.iter_pages() %}
         {% if p %}
-          <a href="{{ url_for('stock_query', page=p, per_page=per_page, search=search, category=category_filter, with_stock='1' if show_with_stock else '', broken='1' if show_broken else '', blocked='1' if show_blocked else '', no_movement='1' if show_no_movement else '', overstock='1' if show_overstock else '') }}"
+          <a href="{{ url_for('uploads.stock_query', page=p, per_page=per_page, search=search, category=category_filter, with_stock='1' if show_with_stock else '', broken='1' if show_broken else '', blocked='1' if show_blocked else '', no_movement='1' if show_no_movement else '', overstock='1' if show_overstock else '') }}"
              class="runs-page-btn {% if p == pagination.page %}active{% endif %}">{{ p }}</a>
         {% else %}
           <span class="runs-page-btn disabled">&hellip;</span>
         {% endif %}
       {% endfor %}
-      <a href="{{ url_for('stock_query', page=pagination.next_num or pagination.pages, per_page=per_page, search=search, category=category_filter, with_stock='1' if show_with_stock else '', broken='1' if show_broken else '', blocked='1' if show_blocked else '', no_movement='1' if show_no_movement else '', overstock='1' if show_overstock else '') }}"
+      <a href="{{ url_for('uploads.stock_query', page=pagination.next_num or pagination.pages, per_page=per_page, search=search, category=category_filter, with_stock='1' if show_with_stock else '', broken='1' if show_broken else '', blocked='1' if show_blocked else '', no_movement='1' if show_no_movement else '', overstock='1' if show_overstock else '') }}"
          class="runs-page-btn {% if not pagination.has_next %}disabled{% endif %}">
         <i class="bi bi-chevron-right"></i>
       </a>
@@ -245,7 +245,7 @@ document.addEventListener('DOMContentLoaded', function() {
       params.delete('page');
       params.delete('per_page');
       params.delete('detail_sku');
-      exportBtn.href = '{{ url_for("stock_query_export") }}?' + params.toString();
+      exportBtn.href = '{{ url_for("uploads.stock_query_export") }}?' + params.toString();
     }
     updateExportUrl();
   }
@@ -263,7 +263,7 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('detailModalTitle').innerHTML = '<i class="bi bi-box-seam me-2"></i>' + sku;
     modal.show();
 
-    fetch('{{ url_for("stock_query") }}?detail_sku=' + encodeURIComponent(sku))
+    fetch('{{ url_for("uploads.stock_query") }}?detail_sku=' + encodeURIComponent(sku))
       .then(function(r) { return r.json(); })
       .then(function(d) {
         if (d.error) {

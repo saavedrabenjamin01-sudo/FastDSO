@@ -96,25 +96,25 @@
 
       <div class="sidebar-nav" style="display:flex;">
         {% if current_user.has_permission('stock_cd:upload') %}
-        <a class="nav-link" href="{{ url_for('upload_stock_cd') }}">
+        <a class="nav-link" href="{{ url_for('uploads.upload_stock_cd') }}">
           <span class="nav-icon"><i class="bi bi-box-seam"></i></span>
           <span class="nav-text">Stock CD</span>
         </a>
         {% endif %}
         {% if current_user.has_permission('stock_store:upload') %}
-        <a class="nav-link" href="{{ url_for('upload_stock') }}">
+        <a class="nav-link" href="{{ url_for('uploads.upload_stock') }}">
           <span class="nav-icon"><i class="bi bi-shop"></i></span>
           <span class="nav-text">Stock tiendas</span>
         </a>
         {% endif %}
         {% if current_user.has_permission('sales:upload') %}
-        <a class="nav-link" href="{{ url_for('upload') }}">
+        <a class="nav-link" href="{{ url_for('uploads.upload') }}">
           <span class="nav-icon"><i class="bi bi-file-earmark-arrow-up"></i></span>
           <span class="nav-text">Generador de distribución</span>
         </a>
         {% endif %}
         {% if current_user.has_permission('sales_macro:upload') %}
-        <a class="nav-link" href="{{ url_for('sales_macro_upload') }}">
+        <a class="nav-link" href="{{ url_for('uploads.sales_macro_upload') }}">
           <span class="nav-icon"><i class="bi bi-database-up"></i></span>
           <span class="nav-text">Ventas macro</span>
         </a>
@@ -134,7 +134,7 @@
 
       <div class="sidebar-nav" style="display:flex;">
         {% if current_user.has_permission('stock:query') %}
-        <a class="nav-link" href="{{ url_for('stock_query') }}">
+        <a class="nav-link" href="{{ url_for('uploads.stock_query') }}">
           <span class="nav-icon"><i class="bi bi-search"></i></span>
           <span class="nav-text">Consulta de stock</span>
         </a>
