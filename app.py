@@ -2106,7 +2106,7 @@ def _sync_wms_to_stockcd(warehouse_id, snapshot_date, session=None):
 
 
 def wms_create_pick_wave_for_plan(plan_id, priority='MEDIUM', warehouse_code='MAIN', user=None):
-    print(f"[WMS] wave create start plan={plan_id} warehouse={warehouse_code}")
+    app.logger.debug(f"[WMS] wave create start plan={plan_id} warehouse={warehouse_code}")
     wh = db.session.query(WmsWarehouse).filter_by(code=warehouse_code).first()
     if not wh:
         raise ValueError(f"Warehouse {warehouse_code} not found")
@@ -2153,7 +2153,7 @@ def wms_create_pick_wave_for_plan(plan_id, priority='MEDIUM', warehouse_code='MA
         .filter(WmsInventory.product_id.in_(product_ids_needed))
         .all()
     )
-    print(f"[WMS] reserve bucket=MAIN product_ids={len(product_ids_needed)} inv_rows={len(inv_rows)}")
+    app.logger.debug(f"[WMS] reserve bucket=MAIN product_ids={len(product_ids_needed)} inv_rows={len(inv_rows)}")
 
     inv_by_product = {}
     for inv in inv_rows:
@@ -2221,8 +2221,8 @@ def wms_create_pick_wave_for_plan(plan_id, priority='MEDIUM', warehouse_code='MA
             loc_code = loc_code_map.get(inv.location_id, '')
             _loc_str = loc_location_map.get(inv.location_id, '')
             _box_str = loc_box_map.get(inv.location_id, '')
-            print(f"[WMS] reserve sku={sku} bucket=MAIN "
-                  f"location={_loc_str} box={_box_str} code={loc_code} qty={to_reserve}")
+            app.logger.debug(f"[WMS] reserve sku={sku} bucket=MAIN "
+                             f"location={_loc_str} box={_box_str} code={loc_code} qty={to_reserve}")
             reservations_for_task.append({
                 'location_id': inv.location_id,
                 'location_code': loc_code,
@@ -2282,12 +2282,12 @@ def wms_create_pick_wave_for_plan(plan_id, priority='MEDIUM', warehouse_code='MA
                 status='OPEN',
             ))
 
-        print(f"[WMS] reserve sku={sku} bucket=MAIN required={qty_needed} reserved={task_reserved} remaining={task_short}")
+        app.logger.debug(f"[WMS] reserve sku={sku} bucket=MAIN required={qty_needed} reserved={task_reserved} remaining={task_short}")
 
     wave.status = 'NEEDS_REVIEW' if has_shortage else 'READY_TO_ASSIGN'
     db.session.flush()
 
-    print(f"[WMS] wave created: wave_id={wave.id} plan_id={plan_id} "
+    app.logger.info(f"[WMS] wave created: wave_id={wave.id} plan_id={plan_id} "
           f"requested={total_requested} reserved={total_reserved} status={wave.status}")
 
     try:
@@ -2350,7 +2350,7 @@ def create_manual_pick_wave(wave_source, lines, priority='MEDIUM',
     product_meta = {line['product_id']: line for line in lines}
     product_ids_needed = list(demand_map.keys())
 
-    print(f"[WMS] manual wave create source={wave_source} bucket={source_stock_bucket} "
+    app.logger.debug(f"[WMS] manual wave create source={wave_source} bucket={source_stock_bucket} "
           f"lines={len(lines)}")
 
     all_locs = db.session.query(WmsLocation).filter_by(warehouse_id=wh.id).all()
@@ -2368,7 +2368,7 @@ def create_manual_pick_wave(wave_source, lines, priority='MEDIUM',
         .filter(WmsInventory.product_id.in_(product_ids_needed))
         .all()
     )
-    print(f"[WMS] reserve bucket={source_stock_bucket} product_ids={len(product_ids_needed)} "
+    app.logger.debug(f"[WMS] reserve bucket={source_stock_bucket} product_ids={len(product_ids_needed)} "
           f"inv_rows={len(inv_rows)}")
 
     inv_by_product = {}
@@ -2437,8 +2437,8 @@ def create_manual_pick_wave(wave_source, lines, priority='MEDIUM',
             loc_code = loc_code_map.get(inv.location_id, '')
             _loc_str = loc_location_map.get(inv.location_id, '')
             _box_str = loc_box_map.get(inv.location_id, '')
-            print(f"[WMS] reserve sku={sku} bucket={source_stock_bucket} "
-                  f"location={_loc_str} box={_box_str} code={loc_code} qty={to_reserve}")
+            app.logger.debug(f"[WMS] reserve sku={sku} bucket={source_stock_bucket} "
+                             f"location={_loc_str} box={_box_str} code={loc_code} qty={to_reserve}")
             reservations_for_task.append({
                 'location_id': inv.location_id,
                 'location_code': loc_code,
@@ -2503,8 +2503,8 @@ def create_manual_pick_wave(wave_source, lines, priority='MEDIUM',
                 sequence_order=task.id,
             ))
 
-        print(f"[WMS] reserve sku={sku} bucket={source_stock_bucket} "
-              f"required={qty_needed} reserved={task_reserved} short={task_short}")
+        app.logger.debug(f"[WMS] reserve sku={sku} bucket={source_stock_bucket} "
+                         f"required={qty_needed} reserved={task_reserved} short={task_short}")
 
     wave.status = 'NEEDS_REVIEW' if has_shortage else 'READY_TO_ASSIGN'
     db.session.flush()
@@ -2523,7 +2523,7 @@ def create_manual_pick_wave(wave_source, lines, priority='MEDIUM',
              f"requested={total_requested} reserved={total_reserved}"
     ))
 
-    print(f"[WMS] manual wave created: wave_id={wave.id} source={wave_source} "
+    app.logger.info(f"[WMS] manual wave created: wave_id={wave.id} source={wave_source} "
           f"bucket={source_stock_bucket} requested={total_requested} "
           f"reserved={total_reserved} status={wave.status}")
     return wave, total_requested, total_reserved
@@ -2999,7 +2999,7 @@ def generate_predictions(
             categoria=meta.get("categoria"),
             notes=meta.get("fecha_doc"),
             mode=mode,
-            status='completed'
+            status='DRAFT'
         )
         db.session.add(prediction_run)
         db.session.flush()
@@ -3708,6 +3708,9 @@ def generate_predictions(
             if cd_row:
                 cd_row.quantity = max(cd_row.quantity - assigned_total, 0)
 
+    prediction_run.status = 'completed'
+    prediction_run.predictions_count = len(final_preds)
+
     db.session.commit()
 
     try:
@@ -3755,7 +3758,7 @@ def generate_predictions_from_macro(
         categoria=meta.get("categoria"),
         notes=meta.get("fecha_doc"),
         mode=mode,
-        status='completed',
+        status='DRAFT',
         exhaust_cd_stock=exhaust_cd_stock,
     )
     db.session.add(prediction_run)
@@ -4170,9 +4173,7 @@ def generate_predictions_from_macro(
             if wr > 0:
                 avg_weekly += wr
                 stores_with_demand += 1
-        print(f"[ALLOC_CAP] sku={sku_label} mode=sales_based horizon_weeks={weeks_target} "
-              f"weekly_demand_total={avg_weekly:.1f} stores_with_demand={stores_with_demand} "
-              f"total_need={total_need} cd_stock={original_cd} total_alloc_cap={total_alloc_cap}")
+        app.logger.debug(f"[ALLOC_CAP] sku={sku_label} mode=sales_based horizon_weeks={weeks_target} " f"weekly_demand_total={avg_weekly:.1f} stores_with_demand={stores_with_demand} " f"total_need={total_need} cd_stock={original_cd} total_alloc_cap={total_alloc_cap}")
         
         if available is None:
             for it in items:
@@ -4209,7 +4210,7 @@ def generate_predictions_from_macro(
                 break
         
         final_alloc = sum(it.get("suggested_final", 0) for it in items)
-        print(f"[ALLOC_CAP] sku={sku_label} final_alloc={final_alloc}")
+        app.logger.debug(f"[ALLOC_CAP] sku={sku_label} final_alloc={final_alloc}")
     
     # --- Targeted per-row debug logging ---
     if debug_target_active:
@@ -4274,13 +4275,13 @@ def generate_predictions_from_macro(
             category = prod.category
             if not category or category.strip() == '':
                 cold_start_no_category.append({"sku": sku, "product_id": prod.id, "reason": "NO_CATEGORY"})
-                print(f"[COLD_START] SKIP sku={sku} reason=NO_CATEGORY cd_stock={cd_stock.get(prod.id, 0)}")
+                app.logger.debug(f"[COLD_START] SKIP sku={sku} reason=NO_CATEGORY cd_stock={cd_stock.get(prod.id, 0)}")
                 continue
 
             available_cd = cd_remaining_after_base.get(prod.id, cd_stock.get(prod.id))
             if available_cd is None or available_cd <= 0:
                 cold_start_no_category.append({"sku": sku, "product_id": prod.id, "reason": "NO_CD_STOCK"})
-                print(f"[COLD_START] SKIP sku={sku} (normalized={normalize_sku(sku)}) cat={category} reason=NO_CD_STOCK cd_lookup={cd_stock.get(prod.id, 'MISSING')}")
+                app.logger.debug(f"[COLD_START] SKIP sku={sku} (normalized={normalize_sku(sku)}) cat={category} reason=NO_CD_STOCK cd_lookup={cd_stock.get(prod.id, 'MISSING')}")
                 continue
 
             weights = cat_store_weights.get(category)
@@ -4311,7 +4312,7 @@ def generate_predictions_from_macro(
                 total_units_to_allocate = min(1, int(available_cd))
                 if total_units_to_allocate <= 0:
                     cold_start_no_category.append({"sku": sku, "product_id": prod.id, "reason": "ZERO_LAUNCH_DEMAND"})
-                    print(f"[COLD_START] SKIP sku={sku} cat={category} reason=ZERO_LAUNCH_DEMAND cwm={cwm:.2f} est_weekly={estimated_weekly_sku}")
+                    app.logger.debug(f"[COLD_START] SKIP sku={sku} cat={category} reason=ZERO_LAUNCH_DEMAND cwm={cwm:.2f} est_weekly={estimated_weekly_sku}")
                     continue
 
             cat_stock_by_store = category_store_stock_cache.get(category, {})
@@ -4382,11 +4383,11 @@ def generate_predictions_from_macro(
 
             if not store_list:
                 cold_start_no_category.append({"sku": sku, "product_id": prod.id, "reason": "NO_ELIGIBLE_STORES_ALL_FALLBACKS_EXHAUSTED"})
-                print(f"[COLD_START] SKIP sku={sku} cat={category} reason=NO_ELIGIBLE_STORES_ALL_FALLBACKS cd={int(available_cd)} stores_checked={len(candidate_ids)}")
+                app.logger.debug(f"[COLD_START] SKIP sku={sku} cat={category} reason=NO_ELIGIBLE_STORES_ALL_FALLBACKS cd={int(available_cd)} stores_checked={len(candidate_ids)}")
                 continue
 
             if fallback_used:
-                print(f"[COLD_START] FALLBACK sku={sku} cat={category} fallback={fallback_used} eligible_stores={len(store_list)}")
+                app.logger.debug(f"[COLD_START] FALLBACK sku={sku} cat={category} fallback={fallback_used} eligible_stores={len(store_list)}")
 
             if excluded_weight > 0:
                 sl_total = sum(s['w_store_cat'] for s in store_list)
@@ -4441,8 +4442,8 @@ def generate_predictions_from_macro(
             total_allocated = sum(s['allocated'] for s in store_list)
 
             fb_tag = f" fallback={fallback_used}" if fallback_used else ""
-            print(f"[COLD_START] OK sku={sku} cat={category} cd={int(available_cd)} eligible_stores={len(store_list)} allocated={total_allocated}{fb_tag}")
-            print(f"[ALLOC_CAP] sku={sku} mode=cold_start horizon_weeks={weeks_target} est_weekly_sku={estimated_weekly_sku} total_need={cold_start_total_need} cd_stock={int(available_cd)} abs_cap={COLD_START_ABSOLUTE_CAP} total_alloc_cap={total_units_to_allocate} final_alloc={total_allocated}")
+            app.logger.debug(f"[COLD_START] OK sku={sku} cat={category} cd={int(available_cd)} eligible_stores={len(store_list)} allocated={total_allocated}{fb_tag}")
+            app.logger.debug(f"[ALLOC_CAP] sku={sku} mode=cold_start horizon_weeks={weeks_target} est_weekly_sku={estimated_weekly_sku} total_need={cold_start_total_need} cd_stock={int(available_cd)} abs_cap={COLD_START_ABSOLUTE_CAP} total_alloc_cap={total_units_to_allocate} final_alloc={total_allocated}")
 
             if app.debug or os.environ.get('COLD_START_DEBUG'):
                 print(f"[COLD_START DEBUG] SKU={sku} cat={category} cwm={cwm:.2f} est_weekly_sku={estimated_weekly_sku} total_need={cold_start_total_need} alloc_cap={total_units_to_allocate} cd={int(available_cd)} allocated={total_allocated}")
@@ -4711,15 +4712,20 @@ def generate_predictions_from_macro(
     
     if preds_bulk:
         db.session.add_all(preds_bulk)
-    
+
     if as_of_date:
         for product_id, assigned_total in assigned_by_product.items():
             cd_row = StockCD.query.filter_by(as_of_date=as_of_date, product_id=product_id).first()
             if cd_row:
                 cd_row.quantity = max(cd_row.quantity - assigned_total, 0)
-    
+
+    if not simulate:
+        prediction_run.status = 'completed'
+        prediction_run.predictions_count = len(final_preds)
+        prediction_run.rows_count = total_units
+
     db.session.commit()
-    
+
     app.logger.info(f"[DISTRIBUTION] run completed: {len(final_preds)} predictions, {total_units} units")
     
     return run_id, len(final_preds), total_units
@@ -9136,7 +9142,7 @@ def process_sales_upload(job_id, payload):
                             prod.category = incoming_cat
                             category_updates += 1
                         elif prod.category != incoming_cat:
-                            print(f"Category mismatch for SKU {prod.sku}: existing={prod.category}, incoming={incoming_cat}")
+                            app.logger.debug(f"Category mismatch for SKU {prod.sku}: existing={prod.category}, incoming={incoming_cat}")
                             category_mismatches += 1
             if category_updates > 0:
                 session.commit()
@@ -9751,98 +9757,94 @@ def upload_stock():
         else:
             snapshot_date = date.today()
 
-        # --- Replace-all: wipe all previous store stock state before loading ---
-        _ss_del = db.session.query(StockSnapshot).delete(synchronize_session=False)
-        db.session.query(InventoryBaseline).filter_by(scope='store').delete(synchronize_session=False)
-        db.session.query(InventoryEvent).filter(
-            InventoryEvent.store_id.isnot(None)
-        ).delete(synchronize_session=False)
-        db.session.flush()
+        try:
+            # --- Replace-all: delete + insert en una sola transacción ---
+            # Si cualquier paso falla, el rollback restaura el estado previo.
+            db.session.query(StockSnapshot).delete(synchronize_session=False)
+            db.session.query(InventoryBaseline).filter_by(scope='store').delete(synchronize_session=False)
+            db.session.query(InventoryEvent).filter(
+                InventoryEvent.store_id.isnot(None)
+            ).delete(synchronize_session=False)
+            db.session.flush()
 
-        created = 0
-        updated = 0
+            created = 0
+            updated = 0
 
-        # 🔥 CACHE para no golpear la BD por cada celda
-        # 1) cache de productos existentes por SKU
-        existing_products = {}
-        for p in Product.query.all():
-            existing_products[p.sku] = p
-            existing_products[normalize_sku(p.sku)] = p
+            # Cache productos y tiendas para no golpear la BD por cada celda
+            existing_products = {}
+            for p in Product.query.all():
+                existing_products[p.sku] = p
+                existing_products[normalize_sku(p.sku)] = p
 
-        # 2) cache de tiendas existentes por nombre
-        existing_stores = {
-            s.name: s for s in Store.query.all()
-        }
+            existing_stores = {s.name: s for s in Store.query.all()}
+            existing_snapshots = {}
 
-        # 3) snapshots cleared above — start fresh
-        existing_snapshots = {}
+            for _, row in df.iterrows():
+                sku = row[sku_col]
+                if not sku:
+                    continue
 
-        # ahora iteramos el dataframe
-        for _, row in df.iterrows():
-            sku = row[sku_col]
-            if not sku:
-                continue
+                pname = row[prod_col] if prod_col and pd.notna(row[prod_col]) else sku
+                cat_val = None
+                if cat_col:
+                    raw_cat = row.get(cat_col)
+                    if raw_cat and pd.notna(raw_cat) and str(raw_cat) not in ['', 'nan', 'None', 'NaN', '<NA>']:
+                        cat_val = str(raw_cat).strip()
 
-            pname = row[prod_col] if prod_col and pd.notna(row[prod_col]) else sku
-            cat_val = None
-            if cat_col:
-                raw_cat = row.get(cat_col)
-                if raw_cat and pd.notna(raw_cat) and str(raw_cat) not in ['', 'nan', 'None', 'NaN', '<NA>']:
-                    cat_val = str(raw_cat).strip()
-
-            # producto: usar cache o crear
-            prod = existing_products.get(sku)
-            if not prod:
-                prod = Product(sku=sku, name=str(pname))
-                if cat_val:
-                    prod.category = cat_val
-                db.session.add(prod)
-                db.session.flush()  # para tener prod.id
-                existing_products[sku] = prod  # meterlo al cache
-            elif cat_val:
-                # Update category for existing product if NULL
-                if not prod.category:
-                    prod.category = cat_val
-                elif prod.category != cat_val:
-                    print(f"Category mismatch for SKU {sku}: existing={prod.category}, incoming={cat_val}")
-
-            # por cada tienda
-            for sc in store_cols:
-                store_name = sc  # el nombre de la columna es el nombre de la tienda
-                qty = int(row[sc])
-
-                # tienda: usar cache o crear
-                store = existing_stores.get(store_name)
-                if not store:
-                    store = Store(name=store_name)
-                    db.session.add(store)
+                prod = existing_products.get(sku)
+                if not prod:
+                    prod = Product(sku=sku, name=str(pname))
+                    if cat_val:
+                        prod.category = cat_val
+                    db.session.add(prod)
                     db.session.flush()
-                    existing_stores[store_name] = store
+                    existing_products[sku] = prod
+                elif cat_val:
+                    if not prod.category:
+                        prod.category = cat_val
+                    elif prod.category != cat_val:
+                        app.logger.debug(f"[UPLOAD] category mismatch SKU={sku} existing={prod.category} incoming={cat_val}")
 
-                key = (prod.id, store.id)
-                snapshot = existing_snapshots.get(key)
+                for sc in store_cols:
+                    store_name = sc
+                    qty = int(row[sc])
 
-                if snapshot:
-                    # actualizar
-                    snapshot.quantity = qty
-                    updated += 1
-                else:
-                    # crear
-                    ss = StockSnapshot(
-                        as_of_date=snapshot_date,
-                        product_id=prod.id,
-                        store_id=store.id,
-                        quantity=qty
-                    )
-                    db.session.add(ss)
-                    existing_snapshots[key] = ss
-                    created += 1
+                    store = existing_stores.get(store_name)
+                    if not store:
+                        store = Store(name=store_name)
+                        db.session.add(store)
+                        db.session.flush()
+                        existing_stores[store_name] = store
 
-        # Anchor the new baseline to the snapshot date
-        db.session.add(InventoryBaseline(scope='store', baseline_date=snapshot_date))
-        db.session.commit()
-        print(f'[UPLOAD] store stock replace_all complete rows={created} date={snapshot_date}')
-        
+                    key = (prod.id, store.id)
+                    snapshot = existing_snapshots.get(key)
+                    if snapshot:
+                        snapshot.quantity = qty
+                        updated += 1
+                    else:
+                        ss = StockSnapshot(
+                            as_of_date=snapshot_date,
+                            product_id=prod.id,
+                            store_id=store.id,
+                            quantity=qty
+                        )
+                        db.session.add(ss)
+                        existing_snapshots[key] = ss
+                        created += 1
+
+            db.session.add(InventoryBaseline(scope='store', baseline_date=snapshot_date))
+            db.session.commit()
+            app.logger.info(f'[UPLOAD] store stock replace_all complete rows={created} date={snapshot_date}')
+
+        except Exception as upload_err:
+            db.session.rollback()
+            app.logger.error(f'[UPLOAD] store stock replace_all FAILED — rolled back: {upload_err}')
+            session['upload_error'] = {
+                'title': 'Error al cargar stock de tiendas',
+                'message': f'El archivo no pudo procesarse y el stock anterior fue restaurado: {str(upload_err)[:300]}'
+            }
+            return redirect(url_for('upload_stock'))
+
         upload_stats = {
             'created': created,
             'updated': updated,
@@ -9850,17 +9852,14 @@ def upload_stock():
             'store_count': len(store_cols),
             'as_of_date': str(snapshot_date)
         }
-        
+
         log_audit(
             action="stock_store.upload",
             message=f"Stock tiendas cargado (replace-all): {created} nuevos, fecha={snapshot_date}",
             entity_type="StockSnapshot",
-            metadata={
-                "filename": filename,
-                **upload_stats
-            }
+            metadata={"filename": filename, **upload_stats}
         )
-        
+
         session['upload_success'] = {
             'type': 'stock_store',
             'title': 'Stock Tiendas Cargado',
@@ -9910,13 +9909,13 @@ def purchase_projection():
         .all()
     )
 
-    # Stock CD de hoy
-    today = date.today()
+    # Stock CD — usar la fecha más reciente cargada, no date.today()
+    latest_cd_date = db.session.query(func.max(StockCD.as_of_date)).scalar()
     cd_rows = (
         db.session.query(StockCD.product_id, StockCD.quantity)
-        .filter(StockCD.as_of_date == today)
+        .filter(StockCD.as_of_date == latest_cd_date)
         .all()
-    )
+    ) if latest_cd_date else []
     cd_map = {pid: qty for pid, qty in cd_rows}
 
     # Cálculo:
@@ -9977,12 +9976,12 @@ def export_purchase_projection():
         .all()
     )
 
-    today = date.today()
+    latest_cd_date = db.session.query(func.max(StockCD.as_of_date)).scalar()
     cd_rows = (
         db.session.query(StockCD.product_id, StockCD.quantity)
-        .filter(StockCD.as_of_date == today)
+        .filter(StockCD.as_of_date == latest_cd_date)
         .all()
-    )
+    ) if latest_cd_date else []
     cd_map = {pid: qty for pid, qty in cd_rows}
 
     rows = []
@@ -10002,7 +10001,7 @@ def export_purchase_projection():
             "Colchón (%)": safety_pct,
             "Necesidad Neta": need,
             "Semana objetivo": latest_week.strftime("%Y-%m-%d"),
-            "Fecha cálculo": today.strftime("%Y-%m-%d"),
+            "Fecha stock CD": latest_cd_date.strftime("%Y-%m-%d") if latest_cd_date else "N/A",
         })
 
     # Excel (SKU como texto)
@@ -10039,7 +10038,7 @@ def reset_sales():
         db.session.query(DistributionRecord).delete(synchronize_session=False)
         db.session.query(SalesWeeklyAgg).delete(synchronize_session=False)
         db.session.commit()
-        print(f'[RESET] sales reset complete dr={dr_count} agg={agg_count}')
+        app.logger.info(f'[RESET] sales reset complete dr={dr_count} agg={agg_count}')
         log_audit(
             action="reset.sales",
             message=f"Ventas reiniciadas: {dr_count} DistributionRecord, {agg_count} SalesWeeklyAgg eliminados",
@@ -10067,7 +10066,7 @@ def reset_store_stock():
             InventoryEvent.store_id.isnot(None)
         ).delete(synchronize_session=False)
         db.session.commit()
-        print(f'[RESET] store stock reset complete snapshots={ss_count} baselines={bl_count} events={ev_count}')
+        app.logger.info(f'[RESET] store stock reset complete snapshots={ss_count} baselines={bl_count} events={ev_count}')
         log_audit(
             action="reset.stock_store",
             message=f"Stock tiendas reiniciado: {ss_count} snapshots, {bl_count} baselines, {ev_count} eventos eliminados",
@@ -10120,7 +10119,7 @@ def reset_stock_cd():
         db.session.query(InventoryBaseline).filter_by(scope='cd').delete(synchronize_session=False)
         db.session.query(StockCD).delete(synchronize_session=False)
         db.session.commit()
-        print(f'[RESET] cd stock reset complete cd={cd_count} baselines={bl_count} events={ev_count} wms_inv={wms_inv_count} wms_mov={wms_mov_count} wms_lines={wms_line_count} wms_runs={wms_run_count}')
+        app.logger.info(f'[RESET] cd stock reset complete cd={cd_count} baselines={bl_count} events={ev_count} wms_inv={wms_inv_count} wms_mov={wms_mov_count} wms_lines={wms_line_count} wms_runs={wms_run_count}')
         log_audit(
             action="reset.stock_cd",
             message=f"Stock CD reiniciado: {cd_count} StockCD, {bl_count} baselines, {ev_count} eventos, {wms_inv_count} WmsInventory, {wms_mov_count} movimientos eliminados",
@@ -10145,8 +10144,6 @@ def process_stock_cd_upload(job_id, payload):
     - replace_today: Delete StockCD for snapshot_date, then insert. WMS stays additive.
     - replace_all: Clear all StockCD + WmsInventory + WmsMovement for warehouse, then load.
     """
-    from datetime import date
-    import os
     import math
 
     filepath = payload.get('filepath')
@@ -10297,7 +10294,7 @@ def process_stock_cd_upload(job_id, payload):
                             prod.category = incoming_cat
                             category_updates += 1
                         elif prod.category != incoming_cat:
-                            print(f"Category mismatch for SKU {prod.sku}: existing={prod.category}, incoming={incoming_cat}")
+                            app.logger.debug(f"Category mismatch for SKU {prod.sku}: existing={prod.category}, incoming={incoming_cat}")
                             category_mismatches += 1
             if category_updates > 0:
                 session.commit()
@@ -11598,7 +11595,7 @@ def wms_manual_wave_new():
     if file and file.filename:
         import io
         fname = file.filename.lower()
-        print(f"[MANUAL_WAVE] upload received file={file.filename}")
+        app.logger.debug(f"[MANUAL_WAVE] upload received file={file.filename}")
         try:
             raw_bytes = file.read()
             if fname.endswith('.csv'):
@@ -11607,7 +11604,7 @@ def wms_manual_wave_new():
             else:
                 df_upload = pd.read_excel(io.BytesIO(raw_bytes), dtype=str)
             df_upload.columns = [c.strip().lower() for c in df_upload.columns]
-            print(f"[MANUAL_WAVE] parsed rows={len(df_upload)} columns={list(df_upload.columns)}")
+            app.logger.debug(f"[MANUAL_WAVE] parsed rows={len(df_upload)} columns={list(df_upload.columns)}")
             # Ensure SKU column is always pure string (belt-and-suspenders after dtype=str)
             if 'sku' in df_upload.columns:
                 df_upload['sku'] = df_upload['sku'].astype(str).str.strip()
@@ -11628,7 +11625,7 @@ def wms_manual_wave_new():
                     # NaN strings, and preserves leading zeros on valid string SKUs
                     norm_sku = normalize_sku(raw_sku)
                     if norm_sku != raw_sku:
-                        print(f"[MANUAL_WAVE] raw sku={raw_sku!r} normalized sku={norm_sku!r}")
+                        app.logger.debug(f"[MANUAL_WAVE] raw sku={raw_sku!r} normalized sku={norm_sku!r}")
                     try:
                         qty_val = int(float(str(row.get('quantity', 0)).replace(',', '.')))
                     except (ValueError, TypeError):
@@ -11637,16 +11634,16 @@ def wms_manual_wave_new():
                         lines_raw.append({'sku': norm_sku, 'qty': qty_val})
                     else:
                         skipped += 1
-                print(f"[MANUAL_WAVE] valid lines={len(lines_raw)} skipped={skipped}")
+                app.logger.debug(f"[MANUAL_WAVE] valid lines={len(lines_raw)} skipped={skipped}")
                 if not lines_raw:
                     errors.append('No se encontraron líneas válidas en el archivo. Verifica que las columnas sku y quantity tengan datos.')
         except Exception as e:
-            print(f"[MANUAL_WAVE] file parse error: {e}")
+            app.logger.warning(f"[MANUAL_WAVE] file parse error: {e}")
             errors.append(f'Error al leer archivo: {e}')
     else:
         skus_form = request.form.getlist('sku[]')
         qtys_form = request.form.getlist('qty[]')
-        print(f"[MANUAL_WAVE] manual entry skus={len(skus_form)}")
+        app.logger.debug(f"[MANUAL_WAVE] manual entry skus={len(skus_form)}")
         for sku_val, qty_str in zip(skus_form, qtys_form):
             sku_val = sku_val.strip()
             try:
@@ -11663,7 +11660,7 @@ def wms_manual_wave_new():
 
     if not agg_by_sku and not errors:
         errors.append('No hay líneas válidas. Agrega al menos un SKU con cantidad.')
-        print("[MANUAL_WAVE] no valid lines after parsing")
+        app.logger.warning("[MANUAL_WAVE] no valid lines after parsing")
 
     if errors:
         return render_template('wms_manual_wave_new.html', errors=errors,
@@ -11683,7 +11680,7 @@ def wms_manual_wave_new():
             product = Product(sku=sku_norm, name=sku_norm, eligible_for_distribution=True, is_on_hold=False)
             db.session.add(product)
             db.session.flush()
-            print(f"[MANUAL_WAVE] created stub product sku={sku_norm}")
+            app.logger.debug(f"[MANUAL_WAVE] created stub product sku={sku_norm}")
         resolved_lines.append({
             'product_id': product.id,
             'sku': product.sku,
@@ -11705,7 +11702,7 @@ def wms_manual_wave_new():
             user=current_user,
         )
         db.session.commit()
-        print(f"[MANUAL_WAVE] wave created id={wave.id} status={wave.status} bucket={src_bucket} lines={len(resolved_lines)} req={total_req} res={total_res}")
+        app.logger.info(f"[MANUAL_WAVE] wave created id={wave.id} status={wave.status} bucket={src_bucket} lines={len(resolved_lines)} req={total_req} res={total_res}")
         msg = f'Ola de picking creada correctamente (#{wave.id}). SKUs: {len(resolved_lines)}, unidades solicitadas: {total_req}, reservadas: {total_res}.'
         if unknown_skus:
             msg += f' SKUs nuevos (stub): {", ".join(unknown_skus[:5])}.'
@@ -13323,10 +13320,9 @@ def wms_mobile_my_waves():
             'progress_pct': progress_pct,
         }
         wave_data.append(wd)
-        print(f"[WMS MOBILE] wave id={w.id} source={wsrc} status={w.status} "
-              f"assigned_to={w.assigned_to} ref={ref_value}")
+        app.logger.debug(f"[WMS MOBILE] wave id={w.id} source={wsrc} status={w.status} " f"assigned_to={w.assigned_to} ref={ref_value}")
 
-    print(f"[WMS MOBILE] current_user={current_user.username} assigned_waves={len(wave_data)}")
+    app.logger.info(f"[WMS MOBILE] current_user={current_user.username} assigned_waves={len(wave_data)}")
     return render_template('wms_mobile_my_waves.html', waves=wave_data)
 
 
@@ -14217,7 +14213,7 @@ def distribution_manual():
             wave = ensure_wave_for_plan(plan.id, current_user_id=current_user.id)
             wave_msg = f' | Pick Wave #{wave.id} ({wave.status})'
         except Exception as e:
-            print(f"[WMS] ERROR creating pick wave for manual plan {plan.id}: {e}")
+            app.logger.error(f"[WMS] ERROR creating pick wave for manual plan {plan.id}: {e}")
             try:
                 db.session.commit()
             except Exception:
@@ -15309,7 +15305,7 @@ def _create_plan_from_run_draft(run, user_id, status='DRAFT'):
         comment=f'Plan {folio} creado en borrador con {len(predictions)} líneas. Pendiente de revisión y autorización.',
     ))
     db.session.commit()
-    print(f'[PLAN] auto distribution created plan_id={plan.id} status={status}')
+    app.logger.debug(f'[PLAN] auto distribution created plan_id={plan.id} status={status}')
     return plan
 
 
@@ -15391,7 +15387,7 @@ def approve_and_send(run_id):
             user_id=current_user.id,
             comment=f'Plan aprobado por {current_user.username} (flujo de revisión previa).'
         ))
-        print(f'[PLAN] reusing existing plan_id={plan.id} status=DRAFT_REVIEW → APPROVED')
+        app.logger.debug(f'[PLAN] reusing existing plan_id={plan.id} status=DRAFT_REVIEW → APPROVED')
     else:
         # Backward-compat: plan was not pre-created (old runs / direct approval).
         folio = run.folio or f"PLAN-{run.run_id[:8].upper()}"
@@ -15432,7 +15428,7 @@ def approve_and_send(run_id):
             user_id=current_user.id,
             comment=f'Plan creado en revisión por {current_user.username} (flujo clásico).'
         ))
-        print(f'[PLAN] auto distribution created plan_id={plan.id} status=DRAFT_REVIEW (compat path)')
+        app.logger.debug(f'[PLAN] auto distribution created plan_id={plan.id} status=DRAFT_REVIEW (compat path)')
 
     run.status = 'APPROVED'
     run.approved_by_user_id = current_user.id
@@ -15795,7 +15791,7 @@ def distribution_review_save(plan_id):
         if note:
             line.adjustment_note = note
 
-        print(f'[PLAN] line saved sku={line.product.sku if line.product else "?"} store={line.store.name if line.store else "?"} qty_final={new_qty}')
+        app.logger.debug(f'[PLAN] line saved sku={line.product.sku if line.product else "?"} store={line.store.name if line.store else "?"} qty_final={new_qty}')
         changed += 1
 
     if changed:
@@ -15806,7 +15802,7 @@ def distribution_review_save(plan_id):
             comment=f'{changed} línea(s) ajustada(s) manualmente por {current_user.username}'
         ))
     db.session.commit()
-    print(f'[PLAN] saved adjustments plan_id={plan.id} folio={plan.folio} changed={changed}')
+    app.logger.info(f'[PLAN] saved adjustments plan_id={plan.id} folio={plan.folio} changed={changed}')
 
     flash(f'Ajustes guardados: {changed} línea(s) modificada(s).', 'success' if changed else 'info')
 
@@ -15888,7 +15884,7 @@ def distribution_review_submit_auth(plan_id):
             run.submit_note = submit_note
             run.submitted_by_user_id = current_user.id
             run.submitted_at = datetime.utcnow()
-            print(f'[PLAN] sent to authorization plan_id={plan.id} status=READY_FOR_AUTH (run={run.run_id} → PENDING_APPROVAL)')
+            app.logger.info(f'[PLAN] sent to authorization plan_id={plan.id} status=READY_FOR_AUTH (run={run.run_id} → PENDING_APPROVAL)')
 
     db.session.commit()
 
@@ -15944,7 +15940,7 @@ def distribution_review_confirm(plan_id):
         wave = ensure_wave_for_plan(plan.id, current_user_id=current_user.id)
         wave_msg = f' | WMS Pick Wave #{wave.id} creada ({wave.status})'
     except Exception as e:
-        print(f"[WMS] ERROR creating pick wave for plan {plan.id}: {e}")
+        app.logger.error(f"[WMS] ERROR creating pick wave for plan {plan.id}: {e}")
         wave_msg = f' | WMS Pick Wave no creada: {str(e)}'
         flash(f'Plan enviado al Planner pero la Pick Wave WMS no se pudo generar: {str(e)}', 'warning')
 
@@ -15987,7 +15983,7 @@ def export_distribution_plan(plan_id):
     responsable = (source_run.responsable if source_run and source_run.responsable
                    else (plan.created_by.username if plan.created_by else '—'))
 
-    print(f'[PLAN] export using qty_final plan_id={plan.id} folio={plan.folio} lines={len(lines)}')
+    app.logger.debug(f'[PLAN] export using qty_final plan_id={plan.id} folio={plan.folio} lines={len(lines)}')
 
     rows = []
     for line in lines:
@@ -16268,9 +16264,13 @@ def admin_reset_password(user_id):
     if not user:
         abort(404)
     new_password = request.form.get('new_password') or ''
-    
+
     if not new_password:
         flash('La nueva contraseña es requerida.', 'danger')
+        return redirect(url_for('admin_users'))
+
+    if len(new_password) < 8:
+        flash('La contraseña debe tener al menos 8 caracteres.', 'danger')
         return redirect(url_for('admin_users'))
     
     user.password_hash = generate_password_hash(new_password)
@@ -16359,7 +16359,7 @@ def admin_role_save_permissions(role_id):
             db.session.add(RolePermission(role_id=role.id, permission_id=perm.id))
 
     db.session.commit()
-    print(f"[RBAC] role save: no user field updates required for role_id={role.id}")
+    app.logger.debug(f"[RBAC] role save: no user field updates required for role_id={role.id}")
 
     flash(f'Permisos del perfil "{role.name}" actualizados ({len(submitted_codes)} permisos).', 'success')
     return redirect(url_for('admin_role_edit', role_id=role_id))
@@ -16421,7 +16421,7 @@ def admin_sku_dedup():
             (SkuStoreLifecycle, 'product_id'),
             (SlowStockSuggestion, 'product_id'),
         ]
-        unique_fk_tables = {SkuLifecycle}
+        unique_fk_tables = {SkuLifecycle, SkuStoreLifecycle}
         for nsku, prods in duplicates.items():
             canonical = prods[0]
             for dup in prods[1:]:
@@ -19725,8 +19725,22 @@ def upload_lifecycle():
 @login_required
 @require_permission('slow_stock:view')
 def export_slow_stock(export_type):
-    """Export slow stock analysis results."""
+    """Export slow stock analysis results using the same params as the view."""
     params = SLOW_STOCK_PARAMS.copy()
+    try:
+        params['HISTORY_WINDOW_WEEKS'] = int(request.args.get('history_window_weeks', params['HISTORY_WINDOW_WEEKS']))
+        params['RECENT_WINDOW_WEEKS'] = int(request.args.get('recent_window_weeks', params['RECENT_WINDOW_WEEKS']))
+        params['DEAD_DAYS_STORE'] = int(request.args.get('dead_days_store', params['DEAD_DAYS_STORE']))
+        params['DEAD_DAYS_GLOBAL'] = int(request.args.get('dead_days_global', params['DEAD_DAYS_GLOBAL']))
+        params['DEAD_PURCHASE_DAYS'] = int(request.args.get('dead_purchase_days', params['DEAD_PURCHASE_DAYS']))
+        params['SLOW_MIN_DAYS_STORE'] = int(request.args.get('slow_min_days_store', params['SLOW_MIN_DAYS_STORE']))
+        params['SLOW_RATE_THRESHOLD'] = float(request.args.get('slow_rate_threshold', params['SLOW_RATE_THRESHOLD']))
+        params['MIN_WOC'] = float(request.args.get('min_woc', params['MIN_WOC']))
+        params['MAX_WOC'] = float(request.args.get('max_woc', params['MAX_WOC']))
+        params['RECEIVER_MIN_RATE'] = float(request.args.get('receiver_min_rate', params['RECEIVER_MIN_RATE']))
+        params['TARGET_RECEIVER_WOC'] = float(request.args.get('target_receiver_woc', params['TARGET_RECEIVER_WOC']))
+    except (ValueError, TypeError):
+        pass
     results = compute_slow_stock_analysis(params)
     
     if 'error' in results:
@@ -21078,6 +21092,7 @@ ALERT_PARAMS = {
     'MAX_WOC': 6.0,
     'DEAD_DAYS_STORE': 60,
     'DEAD_DAYS_GLOBAL': 90,
+    'BROKEN_STOCK_DAYS': 45,
     'RECENT_WINDOW_WEEKS': 4
 }
 
@@ -21823,7 +21838,16 @@ def alerts_page():
     ).distinct().order_by(Product.category).all()
     categories = [c[0] for c in categories if c[0]]
     
-    all_alerts_unfiltered = compute_alerts()
+    import time as _time
+    _now = _time.time()
+    if _alerts_cache['data'] is None or (_now - _alerts_cache['time']) >= ALERTS_CACHE_TTL:
+        try:
+            _alerts_cache['data'] = compute_alerts()
+            _alerts_cache['time'] = _now
+        except Exception:
+            _alerts_cache['data'] = []
+            _alerts_cache['time'] = _now
+    all_alerts_unfiltered = _alerts_cache['data']
     
     count_by_severity = {'HIGH': 0, 'MEDIUM': 0, 'LOW': 0}
     count_by_type = {'PROJECTED_STOCKOUT': 0, 'OVERSTOCK': 0, 'SILENT_SKU': 0, 'BROKEN_STOCK': 0}
@@ -23024,7 +23048,7 @@ def planner_export_picking(plan_id):
         cell.alignment = Alignment(horizontal='center')
         cell.border = thin_border
     
-    print(f'[PLAN] export using qty_final plan_id={plan.id} folio={plan.folio} lines={len(lines)}')
+    app.logger.debug(f'[PLAN] export using qty_final plan_id={plan.id} folio={plan.folio} lines={len(lines)}')
     for row_idx, line in enumerate(lines, 2):
         ws.cell(row=row_idx, column=1, value=line.product.sku).border = thin_border
         ws.cell(row=row_idx, column=2, value=line.product.name).border = thin_border
@@ -23763,7 +23787,7 @@ def ensure_ai_schema():
     if 'ai_run_insight' not in table_names:
         AiRunInsight.__table__.create(db.engine)
         print("[AI] Created ai_run_insight table")
-    print(f"[AI] AI_ENABLED={AI_ENABLED}")
+    app.logger.info(f"[AI] AI_ENABLED={AI_ENABLED}")
     print("[AI] AIAnalysis table ready")
 
 
@@ -23898,10 +23922,10 @@ def seed_rbac():
             if role_obj:
                 user.role_id = role_obj.id
         db.session.commit()
-        print(f"[RBAC] Seeded roles/permissions; mapped {len(unmapped)} users")
+        app.logger.debug(f"[RBAC] Seeded roles/permissions; mapped {len(unmapped)} users")
     except Exception as e:
         db.session.rollback()
-        print(f"[RBAC] Seed warning: {e}")
+        app.logger.debug(f"[RBAC] Seed warning: {e}")
 
 
 # ====================================================================
@@ -24205,7 +24229,7 @@ def _apply_replen_task(task, qty_confirmed, user_id):
         db.session.commit()
     except Exception as e:
         db.session.rollback()
-        print(f"[REPL] ERROR confirming task #{task.id}: {e}")
+        app.logger.warning(f"[REPL] ERROR confirming task #{task.id}: {e}")
         return False, f'Error interno: {e}'
 
     print(f"[REPL] task confirmed sku={task.sku} qty={qty} "
@@ -24233,7 +24257,7 @@ def wms_replenishment_list():
         suggestions = generate_replenishment_suggestions(
             stock_bucket=bucket, only_urgent=only_urgent)
     except Exception as e:
-        print(f"[REPL] list suggestions error: {e}")
+        app.logger.warning(f"[REPL] list suggestions error: {e}")
     pending = (WmsReplenishmentRun.query
                .filter(WmsReplenishmentRun.status.in_(('DRAFT', 'ASSIGNED', 'IN_PROGRESS')))
                .order_by(WmsReplenishmentRun.id.desc()).limit(50).all())
@@ -25057,7 +25081,7 @@ def create_packing_run_from_wave(wave_id, user_id, note=None):
             log_audit('wms_packing_create', message=f'run_id={run.id} code={run.code} wave={wave.id}', entity_type='WmsPackingRun', entity_id=run.id)
         except Exception:
             pass
-        print(f"[PACK] run created id={run.id} code={run.code} wave={wave.id} type={run.packing_type} lines={len(agg)}")
+        app.logger.info(f"[PACK] run created id={run.id} code={run.code} wave={wave.id} type={run.packing_type} lines={len(agg)}")
         return run, None
     except Exception as e:
         db.session.rollback()
@@ -25083,7 +25107,7 @@ def create_manual_packing_run(packing_type, user_id, external_reference=None, no
             log_audit('wms_packing_create_manual', message=f'run_id={run.id} type={packing_type}', entity_type='WmsPackingRun', entity_id=run.id)
         except Exception:
             pass
-        print(f"[PACK] run created id={run.id} code={run.code} type={packing_type} (manual sin líneas)")
+        app.logger.info(f"[PACK] run created id={run.id} code={run.code} type={packing_type} (manual sin líneas)")
         return run, None
     except Exception as e:
         db.session.rollback()
