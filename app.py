@@ -3817,7 +3817,8 @@ def generate_predictions_from_macro(
         raise ValueError("ABORT: Distribution request file contains no SKUs. Scope cannot be empty.")
     
     MAX_WOC_CAP = 2.0
-    MAX_UNITS_PER_STORE_EVENT = 10
+    # Con exhaust_cd_stock el objetivo es agotar el saldo: no aplicar límite por tienda
+    MAX_UNITS_PER_STORE_EVENT = 999999 if exhaust_cd_stock else 10
     TOTAL_UNITS_KILL_SWITCH = 50000
     MIN_TOP10_ALLOC = 1
     TOP10_RANK_CUTOFF = 10
@@ -4593,14 +4594,11 @@ def generate_predictions_from_macro(
         raise ValueError(f"ABORT: Run exceeds safety limit. Total units ({total_units}) > {TOTAL_UNITS_KILL_SWITCH}. Distribution not saved.")
     
     # ── Per-store safety cap + redistribute (no abort) ───────────────────────
-    # If any row exceeds MAX_UNITS_PER_STORE_EVENT we cap it and try to
-    # redistribute the overflow to stores that still have room.  The run is
-    # always saved; if overflow cannot be fully absorbed we leave it in CD and
-    # attach a warning to the run notes.
+    # exhaust_cd_stock omite el cap: el objetivo es agotar el saldo CD completo.
     safety_warning_issued = False
     safety_remainder_skus: list = []
 
-    if max_single_row > MAX_UNITS_PER_STORE_EVENT:
+    if not exhaust_cd_stock and max_single_row > MAX_UNITS_PER_STORE_EVENT:
         app.logger.warning(f"[PLAN] safety limit exceeded — applying cap+redistribute (max={max_single_row} > limit={MAX_UNITS_PER_STORE_EVENT})")
         _cap_by_pid: dict = defaultdict(list)
         for _it in final_preds:
