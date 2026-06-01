@@ -317,7 +317,7 @@
         </a>
         {% endif %}
         {% if current_user.has_permission('audit:view') %}
-        <a class="nav-link" href="{{ url_for('audit_view') }}">
+        <a class="nav-link" href="{{ url_for('audit.audit_view') }}">
           <span class="nav-icon"><i class="bi bi-journal-text"></i></span>
           <span class="nav-text">Audit Trail</span>
         </a>

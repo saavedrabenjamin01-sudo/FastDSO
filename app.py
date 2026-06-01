@@ -23,6 +23,7 @@ from flask_wtf.csrf import CSRFProtect
 from extensions import db, login_manager
 from blueprints.auth  import bp as auth_bp
 from blueprints.admin import bp as admin_bp
+from blueprints.audit import bp as audit_bp
 
 import re as _re_module
 from decimal import Decimal, InvalidOperation
@@ -94,6 +95,7 @@ login_manager.login_view = 'auth.login'
 
 app.register_blueprint(auth_bp)
 app.register_blueprint(admin_bp)
+app.register_blueprint(audit_bp)
 
 # ------------------ Jinja Filters ------------------
 def format_number(value):
@@ -14243,66 +14245,6 @@ def compare_runs():
         right_kpis=right_kpis,
         delta_kpis=delta_kpis
     )
-
-
-# ======================================================
-# AUDIT TRAIL
-# ======================================================
-
-@app.route('/audit', methods=['GET'])
-@login_required
-@require_permission('audit:view')
-def audit_view():
-    """View audit trail with filters and pagination."""
-    page = request.args.get('page', 1, type=int)
-    per_page = request.args.get('per_page', 25, type=int)
-    
-    action_filter = request.args.get('action', '').strip()
-    user_filter = request.args.get('user', '').strip()
-    status_filter = request.args.get('status', '').strip()
-    date_from = request.args.get('date_from', '').strip()
-    date_to = request.args.get('date_to', '').strip()
-    
-    query = AuditLog.query
-    
-    if action_filter:
-        query = query.filter(AuditLog.action.ilike(f'%{action_filter}%'))
-    if user_filter:
-        query = query.filter(AuditLog.username_snapshot.ilike(f'%{user_filter}%'))
-    if status_filter:
-        query = query.filter(AuditLog.status == status_filter)
-    if date_from:
-        try:
-            from_date = datetime.strptime(date_from, '%Y-%m-%d')
-            query = query.filter(AuditLog.created_at >= from_date)
-        except:
-            pass
-    if date_to:
-        try:
-            to_date = datetime.strptime(date_to, '%Y-%m-%d') + timedelta(days=1)
-            query = query.filter(AuditLog.created_at < to_date)
-        except:
-            pass
-    
-    total = query.count()
-    logs = query.order_by(AuditLog.created_at.desc()).offset((page - 1) * per_page).limit(per_page).all()
-    
-    pagination = Pagination(page, per_page, total, logs)
-    
-    unique_actions = db.session.query(AuditLog.action).distinct().order_by(AuditLog.action).all()
-    unique_actions = [a[0] for a in unique_actions]
-    
-    return render_template('audit.html', 
-                           logs=logs, 
-                           pagination=pagination,
-                           unique_actions=unique_actions,
-                           filters={
-                               'action': action_filter,
-                               'user': user_filter,
-                               'status': status_filter,
-                               'date_from': date_from,
-                               'date_to': date_to
-                           })
 
 
 # ======================================================

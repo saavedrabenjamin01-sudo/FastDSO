@@ -12,7 +12,7 @@
 
 <div class="card mb-3">
   <div class="card-body py-2">
-    <form method="get" action="{{ url_for('audit_view') }}" class="row g-2 align-items-end">
+    <form method="get" action="{{ url_for('audit.audit_view') }}" class="row g-2 align-items-end">
       <div class="col-auto">
         <label class="form-label small mb-0">Accion</label>
         <select name="action" class="form-select form-select-sm" style="width: 150px;">
@@ -45,7 +45,7 @@
       </div>
       <div class="col-auto">
         <button type="submit" class="btn btn-sm btn-primary">Filtrar</button>
-        <a href="{{ url_for('audit_view') }}" class="btn btn-sm btn-outline-secondary">Limpiar</a>
+        <a href="{{ url_for('audit.audit_view') }}" class="btn btn-sm btn-outline-secondary">Limpiar</a>
       </div>
     </form>
   </div>
@@ -115,13 +115,13 @@
   <ul class="pagination pagination-sm justify-content-center mb-0">
     {% if pagination.has_prev %}
     <li class="page-item">
-      <a class="page-link" href="{{ url_for('audit_view', page=pagination.prev_num, action=filters.action, user=filters.user, status=filters.status, date_from=filters.date_from, date_to=filters.date_to) }}">Anterior</a>
+      <a class="page-link" href="{{ url_for('audit.audit_view', page=pagination.prev_num, action=filters.action, user=filters.user, status=filters.status, date_from=filters.date_from, date_to=filters.date_to) }}">Anterior</a>
     </li>
     {% endif %}
     {% for p in pagination.iter_pages() %}
       {% if p %}
         <li class="page-item {% if p == pagination.page %}active{% endif %}">
-          <a class="page-link" href="{{ url_for('audit_view', page=p, action=filters.action, user=filters.user, status=filters.status, date_from=filters.date_from, date_to=filters.date_to) }}">{{ p }}</a>
+          <a class="page-link" href="{{ url_for('audit.audit_view', page=p, action=filters.action, user=filters.user, status=filters.status, date_from=filters.date_from, date_to=filters.date_to) }}">{{ p }}</a>
         </li>
       {% else %}
         <li class="page-item disabled"><span class="page-link">...</span></li>
@@ -129,7 +129,7 @@
     {% endfor %}
     {% if pagination.has_next %}
     <li class="page-item">
-      <a class="page-link" href="{{ url_for('audit_view', page=pagination.next_num, action=filters.action, user=filters.user, status=filters.status, date_from=filters.date_from, date_to=filters.date_to) }}">Siguiente</a>
+      <a class="page-link" href="{{ url_for('audit.audit_view', page=pagination.next_num, action=filters.action, user=filters.user, status=filters.status, date_from=filters.date_from, date_to=filters.date_to) }}">Siguiente</a>
     </li>
     {% endif %}
   </ul>
