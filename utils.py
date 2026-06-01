@@ -636,11 +636,11 @@ def require_wms_mobile_access(f):
     @wraps(f)
     def decorated(*args, **kwargs):
         if not _current_user.is_authenticated:
-            return redirect(url_for('login'))
+            return redirect(url_for('auth.login'))
         if (_current_user.role or '') == 'Admin' or is_wms_mobile_user(_current_user):
             return f(*args, **kwargs)
         flash('Acceso restringido al portal móvil WMS.', 'warning')
-        return redirect(url_for('home'))
+        return redirect(url_for('auth.home'))
     return decorated
 
 
@@ -650,10 +650,10 @@ def require_permission(permission):
         @wraps(f)
         def decorated_function(*args, **kwargs):
             if not _current_user.is_authenticated:
-                return redirect(url_for('login'))
+                return redirect(url_for('auth.login'))
             if not _current_user.has_permission(permission):
                 flash('No tienes permiso para acceder a esta sección.', 'warning')
-                return redirect(url_for('home'))
+                return redirect(url_for('auth.home'))
             return f(*args, **kwargs)
         return decorated_function
     return decorator

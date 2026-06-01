@@ -7,7 +7,7 @@
 </div>
 {% endblock %}
 {% block topbar_right %}
-<a href="{{ url_for('logout') }}" class="m-topbar-icon-btn" title="Salir">
+<a href="{{ url_for('auth.logout') }}" class="m-topbar-icon-btn" title="Salir">
   <i class="bi bi-box-arrow-right"></i>
 </a>
 {% endblock %}
@@ -249,7 +249,7 @@
   </div>
 
   <div class="h-logout-wrap">
-    <a href="{{ url_for('logout') }}" class="h-logout">
+    <a href="{{ url_for('auth.logout') }}" class="h-logout">
       <i class="bi bi-box-arrow-right"></i> Salir
     </a>
   </div>

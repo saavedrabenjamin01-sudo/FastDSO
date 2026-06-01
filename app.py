@@ -16,13 +16,12 @@ from sqlalchemy import func, or_
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, flash, send_file, jsonify, abort
 import traceback as tb_module
-from flask_login import (
-    LoginManager, login_user, login_required, logout_user, current_user, UserMixin
-)
+from flask_login import login_required, current_user, UserMixin
 from flask_wtf.csrf import CSRFProtect
 
-# -- Fase 2: extensions desacoplada del app --
-from extensions import db
+# -- Fase 2: extensions y blueprints --
+from extensions import db, login_manager
+from blueprints.auth import bp as auth_bp
 
 import re as _re_module
 from decimal import Decimal, InvalidOperation
@@ -88,10 +87,11 @@ app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv(
 )
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-db.init_app(app)  # db viene de extensions.py
+db.init_app(app)
+login_manager.init_app(app)
+login_manager.login_view = 'auth.login'
 
-login_manager = LoginManager(app)
-login_manager.login_view = 'login'
+app.register_blueprint(auth_bp)
 
 # ------------------ Jinja Filters ------------------
 def format_number(value):
@@ -985,34 +985,7 @@ def get_store_operational_stock_bulk(store_ids=None, product_ids=None, as_of_dat
     return result
 
 
-# ------------------ Login loader ------------------
-
-
-@login_manager.user_loader
-def load_user(user_id):
-    return db.session.get(User, int(user_id))
-
-@app.context_processor
-def inject_globals():
-    """
-    Variables globales disponibles en todos los templates Jinja.
-    """
-    def can(permission_code):
-        if current_user and current_user.is_authenticated:
-            return current_user.has_permission(permission_code)
-        return False
-
-    return {
-        'date': date,
-        'ROLES': ROLES,
-        'ROLE_PERMISSIONS': ROLE_PERMISSIONS,
-        'PERMISSION_MODULES': PERMISSION_MODULES,
-        'can': can,
-    }
-
-
-# WMS_MOBILE_ROLES, WMS_MOBILE_PERMS, is_wms_mobile_user, is_mobile_request,
-# require_wms_mobile_access y require_permission → importados desde utils.py
+# load_user, inject_globals, inject_sidebar_counts → blueprints/auth.py
 
 # ------------------ Job Status Routes ------------------
 
@@ -2933,116 +2906,8 @@ def generate_predictions_from_macro(
     return run_id, len(final_preds), total_units
 
 
-from flask import g
 
-@app.context_processor
-def inject_sidebar_counts():
-    """
-    Inyecta sidebar_counts en TODAS las plantillas que extienden base.html,
-    así evitamos errores de 'sidebar_counts is undefined'.
-    """
-    try:
-        # Total registros de ventas cargadas
-        sales_count = DistributionRecord.query.count()
-
-        # SKUs distintos con ventas
-        sku_sales = db.session.query(DistributionRecord.product_id).distinct().count()
-
-        # SKUs con stock en tiendas
-        store_stock_skus = db.session.query(StockSnapshot.product_id).distinct().count()
-
-        # SKUs con stock en CD (solo > 0)
-        cd_stock_skus = (
-            db.session.query(StockCD.product_id)
-            .filter(StockCD.quantity > 0)
-            .distinct()
-            .count()
-        )
-
-        # Predicciones de la última semana sugerida
-        latest_week = db.session.query(db.func.max(Prediction.target_period_start)).scalar()
-        if latest_week:
-            predictions_count = (
-                Prediction.query
-                .filter(Prediction.target_period_start == latest_week)
-                .count()
-            )
-        else:
-            predictions_count = 0
-
-        pending_approvals_count = 0
-        if current_user.is_authenticated and current_user.has_permission('runs:approve'):
-            pending_approvals_count = Run.query.filter_by(status='PENDING_APPROVAL').count()
-
-        counts = {
-            "dashboard": sales_count,
-            "upload": sku_sales,
-            "stock_store": store_stock_skus,
-            "stock_cd": cd_stock_skus,
-            "predictions": predictions_count,
-            "pending_approvals": pending_approvals_count,
-        }
-
-    except Exception:
-        counts = {
-            "dashboard": 0,
-            "upload": 0,
-            "stock_store": 0,
-            "stock_cd": 0,
-            "predictions": 0,
-            "pending_approvals": 0,
-        }
-
-    return dict(sidebar_counts=counts)
-
-# ------------------ Rutas ------------------
-
-@app.route('/login', methods=['GET', 'POST'])
-def login():
-    if current_user.is_authenticated:
-        return redirect(url_for('home'))
-
-    if request.method == 'POST':
-        username = (request.form.get('username') or "").strip().lower()
-        password = request.form.get('password') or ""
-
-        user = User.query.filter_by(username=username).first()
-        if user and check_password_hash(user.password_hash, password):
-            if not user.is_active:
-                flash('Tu cuenta está desactivada. Contacta al administrador.', 'danger')
-                return render_template('login.html')
-            login_user(user)
-            next_url = request.args.get('next') or request.form.get('next')
-            if next_url and next_url.startswith('/') and not next_url.startswith('//'):
-                return redirect(next_url)
-            if is_mobile_request(request) and is_wms_mobile_user(user):
-                return redirect(url_for('wms_mobile_home'))
-            return redirect(url_for('home'))
-
-        flash('Credenciales inválidas.', 'danger')
-
-    return render_template('login.html')
-
-@app.route('/logout')
-@login_required
-def logout():
-    logout_user()
-    return redirect(url_for('login'))
-
-@app.route('/')
-def index():
-    if current_user.is_authenticated:
-        return redirect(url_for('home'))
-    return redirect(url_for('login'))
-
-
-@app.route('/home')
-@login_required
-def home():
-    if is_mobile_request(request) and is_wms_mobile_user(current_user) and (current_user.role or '') != 'Admin':
-        return redirect(url_for('wms_mobile_home'))
-    return render_template('home.html')
-
+# inject_sidebar_counts → blueprints/auth.py
 
 @app.route('/wms/mobile')
 @login_required
