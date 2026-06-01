@@ -37,7 +37,7 @@
                     </div>
                   </td>
                   <td>
-                    <form action="{{ url_for('admin_update_user', user_id=user.id) }}" method="POST" class="d-inline">
+                    <form action="{{ url_for('admin.admin_update_user', user_id=user.id) }}" method="POST" class="d-inline">
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <select name="role" class="form-select form-select-sm d-inline-block w-auto" onchange="this.form.submit()" {% if user.username == 'admin' and current_user.username != 'admin' %}disabled{% endif %}>
                         {% for role in roles %}
@@ -51,7 +51,7 @@
                     {% if user.username == 'admin' %}
                     <span class="badge bg-success">Siempre activo</span>
                     {% else %}
-                    <form action="{{ url_for('admin_update_user', user_id=user.id) }}" method="POST" class="d-inline">
+                    <form action="{{ url_for('admin.admin_update_user', user_id=user.id) }}" method="POST" class="d-inline">
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <input type="hidden" name="role" value="{{ user.role }}">
                       <div class="form-check form-switch">
@@ -74,7 +74,7 @@
                 <div class="modal fade" id="resetPasswordModal{{ user.id }}" tabindex="-1">
                   <div class="modal-dialog">
                     <div class="modal-content">
-                      <form action="{{ url_for('admin_reset_password', user_id=user.id) }}" method="POST">
+                      <form action="{{ url_for('admin.admin_reset_password', user_id=user.id) }}" method="POST">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <div class="modal-header">
                           <h5 class="modal-title">Cambiar contraseña: {{ user.username }}</h5>
@@ -108,7 +108,7 @@
           <h5 class="mb-0"><i class="bi bi-person-plus me-2"></i>Crear Usuario</h5>
         </div>
         <div class="card-body">
-          <form action="{{ url_for('admin_create_user') }}" method="POST">
+          <form action="{{ url_for('admin.admin_create_user') }}" method="POST">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="mb-3">
               <label class="form-label">Nombre de usuario</label>
@@ -140,7 +140,7 @@
         </div>
         <div class="card-body">
           <p class="text-muted small mb-3">Configura qué permisos tiene cada perfil de usuario en el sistema.</p>
-          <a href="{{ url_for('admin_roles') }}" class="btn btn-primary w-100">
+          <a href="{{ url_for('admin.admin_roles') }}" class="btn btn-primary w-100">
             <i class="bi bi-shield-lock me-1"></i>Administrar perfiles y permisos
           </a>
         </div>
