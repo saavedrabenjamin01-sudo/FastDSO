@@ -27,73 +27,28 @@ from extensions import db
 import re as _re_module
 from decimal import Decimal, InvalidOperation
 
-def normalize_sku(value):
-    """Canonical SKU normalizer. Always returns a string. Preserves leading zeros."""
-    if value is None:
-        return ""
-    s = str(value).strip()
-    if s in ('', 'nan', 'None', 'NaN', '<NA>', 'NA'):
-        return ""
-    # Scientific notation (e.g. "1.23E+10")
-    if _re_module.search(r'[eE][+\-]?\d+', s):
-        try:
-            d = Decimal(s)
-            s = format(d, 'f')
-        except InvalidOperation:
-            pass
-    # Float-like from Excel (e.g. "12345.0") – remove ".0" only if fractional part is all zeros
-    if '.' in s:
-        integer_part, frac_part = s.rsplit('.', 1)
-        if frac_part and all(c == '0' for c in frac_part):
-            s = integer_part
-    return s
+# Fase 2: normalize_sku, Pagination y constantes importados desde utils/models
+from utils import (
+    normalize_sku, Pagination, paginate_list,
+    next_monday, has_any_stock_loaded, get_analysis_end_date, get_weekly_sales,
+    _get_baseline_date, get_cd_operational_stock, get_store_operational_stock,
+    get_cd_operational_stock_bulk, get_cd_stock_map, get_cd_total_stock_units,
+    get_store_operational_stock_bulk,
+    build_location_code, parse_location_code, _parse_location_code,
+    get_isolated_session, update_job_status, create_and_run_job, job_executor,
+    log_audit,
+    is_wms_mobile_user, is_mobile_request, require_wms_mobile_access, require_permission,
+    WMS_MOBILE_ROLES, WMS_MOBILE_PERMS,
+)
 
-# RBAC y constantes de dominio viven en models.py — importados en el bloque de modelos más abajo.
 MIN_WEEKS = 3  # mínimo de semanas de historia requeridas por SKU–Tienda
 
 # ------------------ Stock-out Replenishment Constants ------------------
-STOCKOUT_RECENT_WEEKS = 1      # Weeks to check for "no recent sales"
-STOCKOUT_HIST_WEEKS = 8        # Weeks of historical data to compute average
-STOCKOUT_TARGET_WOC = 1.0      # Target weeks of cover for replenishment
-STOCKOUT_MAX_QTY = 3           # Maximum qty per store for stock-out replenishment
-STOCKOUT_DEBUG = False         # Enable debug logging for stock-out layer
-
-
-# ------------------ Pagination Helper ------------------
-class Pagination:
-    def __init__(self, page, per_page, total, items):
-        self.page = page
-        self.per_page = per_page
-        self.total = total
-        self.items = items
-        self.pages = max(1, (total + per_page - 1) // per_page)
-    
-    @property
-    def has_prev(self):
-        return self.page > 1
-    
-    @property
-    def has_next(self):
-        return self.page < self.pages
-    
-    @property
-    def prev_num(self):
-        return self.page - 1 if self.has_prev else None
-    
-    @property
-    def next_num(self):
-        return self.page + 1 if self.has_next else None
-    
-    def iter_pages(self, left_edge=1, left_current=2, right_current=2, right_edge=1):
-        last = 0
-        for num in range(1, self.pages + 1):
-            if num <= left_edge or \
-               (self.page - left_current <= num <= self.page + right_current) or \
-               num > self.pages - right_edge:
-                if last + 1 != num:
-                    yield None
-                yield num
-                last = num
+STOCKOUT_RECENT_WEEKS = 1
+STOCKOUT_HIST_WEEKS   = 8
+STOCKOUT_TARGET_WOC   = 1.0
+STOCKOUT_MAX_QTY      = 3
+STOCKOUT_DEBUG        = False
 
 
 # ------------------ Config ------------------
@@ -230,220 +185,6 @@ from models import (
     # WMS packing
     WmsPackingRun, WmsPackingLine, WmsPackage, WmsPackageLine,
 )
-
-# ------------------ Operational Stock Helpers ------------------
-def _get_baseline_date(scope, session=None):
-    s = session or db.session
-    bl = s.query(InventoryBaseline).filter_by(scope=scope).order_by(InventoryBaseline.id.desc()).first()
-    return bl.baseline_date if bl else None
-
-
-def get_cd_operational_stock(product_id, as_of_date=None, session=None):
-    s = session or db.session
-    if as_of_date is None:
-        as_of_date = date.today()
-    
-    bl_date = _get_baseline_date('cd', session=s)
-    
-    snap_qty = 0
-    if bl_date:
-        snap_row = (
-            s.query(func.sum(StockCD.quantity))
-            .filter(StockCD.product_id == product_id)
-            .filter(StockCD.as_of_date == bl_date)
-            .filter(StockCD.quality_status != 'PROBLEM')
-            .scalar()
-        )
-        snap_qty = snap_row or 0
-    else:
-        latest_date = s.query(func.max(StockCD.as_of_date)).filter_by(product_id=product_id).scalar()
-        if latest_date:
-            snap_row = (
-                s.query(func.sum(StockCD.quantity))
-                .filter(StockCD.product_id == product_id)
-                .filter(StockCD.as_of_date == latest_date)
-                .filter(StockCD.quality_status != 'PROBLEM')
-                .scalar()
-            )
-            snap_qty = snap_row or 0
-    
-    event_delta = (
-        s.query(func.coalesce(func.sum(InventoryEvent.qty_delta), 0))
-        .filter(InventoryEvent.product_id == product_id)
-        .filter(InventoryEvent.store_id.is_(None))
-        .filter(InventoryEvent.event_date >= (bl_date or date.min))
-        .filter(InventoryEvent.event_date <= as_of_date)
-        .scalar()
-    ) or 0
-    
-    return max(snap_qty + event_delta, 0)
-
-
-def get_store_operational_stock(store_id, product_id, as_of_date=None, session=None):
-    s = session or db.session
-    if as_of_date is None:
-        as_of_date = date.today()
-    
-    bl_date = _get_baseline_date('store', session=s)
-    
-    snap_qty = 0
-    if bl_date:
-        snap_row = (
-            s.query(StockSnapshot.quantity)
-            .filter(StockSnapshot.product_id == product_id)
-            .filter(StockSnapshot.store_id == store_id)
-            .filter(StockSnapshot.as_of_date == bl_date)
-            .first()
-        )
-        snap_qty = snap_row[0] if snap_row else 0
-    else:
-        snap_row = (
-            s.query(StockSnapshot.quantity)
-            .filter(StockSnapshot.product_id == product_id)
-            .filter(StockSnapshot.store_id == store_id)
-            .order_by(StockSnapshot.as_of_date.desc())
-            .first()
-        )
-        snap_qty = snap_row[0] if snap_row else 0
-    
-    event_delta = (
-        s.query(func.coalesce(func.sum(InventoryEvent.qty_delta), 0))
-        .filter(InventoryEvent.product_id == product_id)
-        .filter(InventoryEvent.store_id == store_id)
-        .filter(InventoryEvent.event_date >= (bl_date or date.min))
-        .filter(InventoryEvent.event_date <= as_of_date)
-        .scalar()
-    ) or 0
-    
-    return max(snap_qty + event_delta, 0)
-
-
-def get_cd_operational_stock_bulk(product_ids=None, as_of_date=None, session=None):
-    s = session or db.session
-    if as_of_date is None:
-        as_of_date = date.today()
-    
-    bl_date = _get_baseline_date('cd', session=s)
-    
-    result = {}
-    
-    snap_q = (
-        s.query(StockCD.product_id, func.sum(StockCD.quantity))
-        .filter(StockCD.quality_status != 'PROBLEM')
-    )
-    if bl_date:
-        snap_q = snap_q.filter(StockCD.as_of_date == bl_date)
-    else:
-        latest_cd_date = s.query(func.max(StockCD.as_of_date)).scalar()
-        if latest_cd_date:
-            snap_q = snap_q.filter(StockCD.as_of_date == latest_cd_date)
-        else:
-            return result
-    
-    if product_ids is not None:
-        snap_q = snap_q.filter(StockCD.product_id.in_(product_ids))
-    
-    for pid, qty in snap_q.group_by(StockCD.product_id).all():
-        result[pid] = qty or 0
-    
-    event_q = (
-        s.query(InventoryEvent.product_id, func.sum(InventoryEvent.qty_delta))
-        .filter(InventoryEvent.store_id.is_(None))
-        .filter(InventoryEvent.event_date >= (bl_date or date.min))
-        .filter(InventoryEvent.event_date <= as_of_date)
-    )
-    if product_ids is not None:
-        event_q = event_q.filter(InventoryEvent.product_id.in_(product_ids))
-    
-    for pid, delta in event_q.group_by(InventoryEvent.product_id).all():
-        result[pid] = max(result.get(pid, 0) + (delta or 0), 0)
-    
-    if product_ids is not None:
-        for pid in product_ids:
-            if pid not in result:
-                result[pid] = 0
-    
-    return result
-
-
-def get_cd_stock_map(as_of_date=None, session=None):
-    """Centralized CD stock map: {product_id: qty}.
-    Uses operational stock (baseline + events) when available,
-    falls back to latest StockCD snapshot per product (MAX date per product).
-    This is the SINGLE source of truth for CD stock across all modules."""
-    result = get_cd_operational_stock_bulk(as_of_date=as_of_date, session=session)
-    if result:
-        return result
-    s = session or db.session
-    latest_per_product = (
-        s.query(StockCD.product_id, func.max(StockCD.as_of_date).label('max_date'))
-        .group_by(StockCD.product_id)
-        .subquery()
-    )
-    rows = (
-        s.query(StockCD.product_id, func.sum(StockCD.quantity))
-        .join(latest_per_product, db.and_(
-            StockCD.product_id == latest_per_product.c.product_id,
-            db.or_(
-                StockCD.as_of_date == latest_per_product.c.max_date,
-                db.and_(StockCD.as_of_date.is_(None), latest_per_product.c.max_date.is_(None))
-            )
-        ))
-        .filter(StockCD.quality_status != 'PROBLEM')
-        .group_by(StockCD.product_id)
-        .all()
-    )
-    for pid, qty in rows:
-        result[pid] = qty or 0
-    return result
-
-
-def get_cd_total_stock_units(session=None):
-    s = session or db.session
-    try:
-        wms_count = s.query(func.count(WmsInventory.id)).scalar() or 0
-        if wms_count > 0:
-            total = s.query(func.coalesce(func.sum(WmsInventory.on_hand_units), 0)).scalar()
-            return int(total)
-    except Exception:
-        pass
-    cd_map = get_cd_stock_map(session=s)
-    return sum(cd_map.values()) if cd_map else 0
-
-
-def build_location_code(location, box_number):
-    """Derive location_code from location (rack+level, e.g. 'A-02') and box_number (e.g. '01').
-    Returns 'A-02-01' or None if either part is missing."""
-    loc = str(location or '').strip().upper()
-    box = str(box_number or '').strip()
-    if loc and box:
-        return f"{loc}-{box}"
-    return None
-
-
-def parse_location_code(code):
-    """Parse location_code into (location, box_number).
-    location = all segments except last joined by '-'.
-    box_number = last segment.
-    E.g. 'A-02-01' -> ('A-02', '01').  Returns (None, None) on failure."""
-    if not code:
-        return None, None
-    parts = str(code).strip().split('-')
-    if len(parts) < 2:
-        return str(code).strip() or None, None
-    return '-'.join(parts[:-1]), parts[-1]
-
-
-def _parse_location_code(code):
-    """Legacy: try to parse 'A-02-03' format into (rack, level, pallet_position).
-    Returns (None, None, None) on failure. Kept for backward-compat startup migration."""
-    if not code:
-        return None, None, None
-    parts = str(code).strip().split('-')
-    if len(parts) == 3:
-        return parts[0], parts[1], parts[2]
-    return None, None, None
-
 
 def _ensure_wms_defaults(session=None):
     s = session or db.session
@@ -1244,81 +985,6 @@ def get_store_operational_stock_bulk(store_ids=None, product_ids=None, as_of_dat
     return result
 
 
-# ------------------ Background Job Infrastructure ------------------
-from concurrent.futures import ThreadPoolExecutor
-from uuid import uuid4 as uuid4_gen
-from sqlalchemy.orm import scoped_session, sessionmaker
-
-job_executor = ThreadPoolExecutor(max_workers=4)
-
-def get_isolated_session():
-    """Create an isolated session for thread-safe database operations."""
-    Session = scoped_session(sessionmaker(bind=db.engine))
-    return Session()
-
-
-def update_job_status(job_id, status=None, progress=None, message=None, result=None):
-    """Update job status from within a background thread. Uses isolated session for thread safety."""
-    session = None
-    try:
-        session = get_isolated_session()
-        job = session.get(Job, job_id)
-        if job:
-            if status is not None:
-                job.status = status
-            if progress is not None:
-                job.progress = progress
-            if message is not None:
-                job.message = message
-            if result is not None:
-                import json
-                job.result_json = json.dumps(result, default=str, ensure_ascii=False)
-            job.updated_at = datetime.utcnow()
-            session.commit()
-    except Exception as e:
-        if session:
-            session.rollback()
-        app.logger.error(f"Failed to update job status {job_id}: {e}")
-    finally:
-        if session:
-            session.close()
-
-
-def create_and_run_job(job_type, task_func, payload=None, user_id=None):
-    """Create a job record and run task_func in background thread.
-    Returns job_id immediately so caller can redirect to status page.
-    """
-    job_id = str(uuid4_gen())
-    job = Job(
-        id=job_id,
-        job_type=job_type,
-        status='queued',
-        progress=0,
-        user_id=user_id,
-        message='En cola...'
-    )
-    if payload:
-        job.set_payload(payload)
-    db.session.add(job)
-    db.session.commit()
-    db.session.expire_all()
-
-    def wrapped_task():
-        with app.app_context():
-            task_session = None
-            try:
-                update_job_status(job_id, status='running', progress=5, message='Iniciando...')
-                task_func(job_id, payload or {})
-            except Exception as e:
-                import traceback
-                tb = traceback.format_exc()
-                update_job_status(job_id, status='error', progress=100, message=f'Error: {str(e)[:400]}')
-                app.logger.error(f"Job {job_id} failed: {e}\n{tb}")
-
-    job_executor.submit(wrapped_task)
-    return job_id
-
-
 # ------------------ Login loader ------------------
 
 
@@ -1345,126 +1011,8 @@ def inject_globals():
     }
 
 
-WMS_MOBILE_ROLES = {'WarehouseOps', 'WarehouseManager', 'WarehouseOperator',
-                    'warehouse_op', 'warehouse_manager', 'warehouse_operator'}
-WMS_MOBILE_PERMS = ('wms:view', 'wms:pick', 'wms:moves', 'wms:count_execute',
-                    'wms:replen_execute', 'wms:replenishment_execute')
-
-
-def is_wms_mobile_user(user):
-    """True if user belongs to a WMS operational role or has core WMS permissions."""
-    try:
-        if not user or not getattr(user, 'is_authenticated', False):
-            return False
-        role = (getattr(user, 'role', '') or '').strip()
-        if role in WMS_MOBILE_ROLES:
-            return True
-        for p in WMS_MOBILE_PERMS:
-            try:
-                if user.has_permission(p):
-                    return True
-            except Exception:
-                continue
-    except Exception:
-        return False
-    return False
-
-
-def is_mobile_request(req):
-    """Lightweight UA-based mobile device detection."""
-    try:
-        ua = (req.headers.get('User-Agent', '') or '').lower()
-    except Exception:
-        return False
-    return any(m in ua for m in ('iphone', 'ipod', 'android', 'mobile', 'blackberry', 'windows phone'))
-
-
-def require_wms_mobile_access(f):
-    """Decorator: only WMS mobile users (or Admin) can access."""
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if not current_user.is_authenticated:
-            return redirect(url_for('login'))
-        if (current_user.role or '') == 'Admin' or is_wms_mobile_user(current_user):
-            return f(*args, **kwargs)
-        flash('Acceso restringido al portal móvil WMS.', 'warning')
-        return redirect(url_for('home'))
-    return decorated
-
-
-def require_permission(permission):
-    """Decorator to require a specific permission to access a route."""
-    def decorator(f):
-        @wraps(f)
-        def decorated_function(*args, **kwargs):
-            if not current_user.is_authenticated:
-                return redirect(url_for('login'))
-            if not current_user.has_permission(permission):
-                flash('No tienes permiso para acceder a esta sección.', 'warning')
-                return redirect(url_for('home'))
-            return f(*args, **kwargs)
-        return decorated_function
-    return decorator
-
-
-# ------------------ Audit Trail Helper ------------------
-
-def log_audit(action, status="success", message="", entity_type=None, entity_id=None, run_id=None, metadata=None):
-    """
-    Log an audit trail entry. Safe to call - won't crash if logging fails.
-    
-    Args:
-        action: Action identifier (e.g., "sales.upload", "distribution.run")
-        status: "success" or "fail"
-        message: Human-readable description
-        entity_type: Type of entity affected (e.g., "DistributionRecord", "StockCD")
-        entity_id: ID of specific entity (optional)
-        run_id: UUID of related run (optional)
-        metadata: Dict with additional context (will be JSON-serialized)
-    """
-    try:
-        user_id = None
-        username_snapshot = None
-        role_snapshot = None
-        ip_address = None
-        user_agent = None
-        
-        if current_user and current_user.is_authenticated:
-            user_id = current_user.id
-            username_snapshot = current_user.username
-            role_snapshot = current_user.role
-        
-        if request:
-            ip_address = request.remote_addr
-            user_agent = request.headers.get('User-Agent', '')[:500]
-        
-        metadata_json = None
-        if metadata:
-            try:
-                metadata_json = json.dumps(metadata, default=str, ensure_ascii=False)
-            except Exception:
-                metadata_json = str(metadata)
-        
-        audit_entry = AuditLog(
-            user_id=user_id,
-            username_snapshot=username_snapshot,
-            role_snapshot=role_snapshot,
-            action=action,
-            entity_type=entity_type,
-            entity_id=str(entity_id) if entity_id else None,
-            run_id=run_id,
-            status=status,
-            message=message[:500] if message else None,
-            metadata_json=metadata_json,
-            ip_address=ip_address,
-            user_agent=user_agent
-        )
-        db.session.add(audit_entry)
-        db.session.commit()
-    except Exception as e:
-        db.session.rollback()
-        app.logger.error(f"Failed to write audit log: {e}")
-
+# WMS_MOBILE_ROLES, WMS_MOBILE_PERMS, is_wms_mobile_user, is_mobile_request,
+# require_wms_mobile_access y require_permission → importados desde utils.py
 
 # ------------------ Job Status Routes ------------------
 
@@ -1565,20 +1113,6 @@ def job_status_view(job_id):
                            job=job,
                            job_label=job_type_labels.get(job.job_type, job.job_type),
                            redirect_url=redirect_urls.get(job.job_type, url_for('dashboard')))
-
-
-# ------------------ Utilidades ------------------
-
-
-def next_monday(ref: datetime | None = None):
-    ref = ref or datetime.utcnow()
-    days_ahead = (7 - ref.weekday()) % 7
-    days_ahead = 7 if days_ahead == 0 else days_ahead
-    return (ref + timedelta(days=days_ahead)).date()
-
-def has_any_stock_loaded() -> bool:
-    """True si existe al menos un snapshot de stock en la tabla."""
-    return db.session.query(StockSnapshot.id).first() is not None
 
 
 # ------------------ Simulation Mode Helpers ------------------
@@ -15553,74 +15087,6 @@ def get_macro_sales_stats():
     }
 
 
-def get_analysis_end_date():
-    """
-    Get the canonical end date for sales analysis.
-    Uses max(SalesWeeklyAgg.week_start) if available, else falls back to today.
-    This ensures analysis windows align with actual loaded data.
-    """
-    macro_max = db.session.query(db.func.max(SalesWeeklyAgg.week_start)).scalar()
-    if macro_max:
-        # Add 6 days to get end of that week
-        return macro_max + timedelta(days=6)
-    return date.today()
-
-
-def get_weekly_sales(product_id=None, store_id=None, weeks=4, end_date=None, category=None):
-    """
-    Unified weekly sales data retrieval from SalesWeeklyAgg (Macro Sales).
-    
-    Args:
-        product_id: Filter to specific product (optional)
-        store_id: Filter to specific store (optional)
-        weeks: Number of weeks to look back (default 4)
-        end_date: Analysis end date (default: get_analysis_end_date())
-        category: Filter to specific category (optional)
-    
-    Returns:
-        List of dicts with product_id, store_id, week_start, units, and computed weekly_rate.
-        Or aggregated dict if product_id and store_id are both specified.
-    """
-    if end_date is None:
-        end_date = get_analysis_end_date()
-    
-    # Compute window start (Monday of N weeks ago)
-    window_start = end_date - timedelta(weeks=weeks)
-    window_start = window_start - timedelta(days=window_start.weekday())
-    
-    query = db.session.query(
-        SalesWeeklyAgg.product_id,
-        SalesWeeklyAgg.store_id,
-        db.func.sum(SalesWeeklyAgg.units).label('total_units'),
-        db.func.count(db.func.distinct(SalesWeeklyAgg.week_start)).label('weeks_count')
-    ).filter(
-        SalesWeeklyAgg.week_start >= window_start,
-        SalesWeeklyAgg.week_start <= end_date
-    )
-    
-    if product_id is not None:
-        query = query.filter(SalesWeeklyAgg.product_id == product_id)
-    if store_id is not None:
-        query = query.filter(SalesWeeklyAgg.store_id == store_id)
-    if category:
-        query = query.filter(SalesWeeklyAgg.category == category)
-    
-    query = query.group_by(SalesWeeklyAgg.product_id, SalesWeeklyAgg.store_id)
-    
-    results = []
-    for row in query.all():
-        weekly_rate = row.total_units / max(row.weeks_count, 1) if row.weeks_count else 0
-        results.append({
-            'product_id': row.product_id,
-            'store_id': row.store_id,
-            'total_units': row.total_units,
-            'weeks_count': row.weeks_count,
-            'weekly_rate': weekly_rate
-        })
-    
-    return results
-
-
 def fetch_category_skus(category, top_n=None, weeks_window=4):
     """
     Fetch SKUs for a category, optionally limited to Top N by total demand.
@@ -18046,45 +17512,6 @@ def compute_slow_stock_analysis(params=None):
         'transfers': transfers,
         'global_analysis': global_analysis
     }
-
-
-def paginate_list(items, page, per_page=10):
-    """
-    Paginate a Python list, returning a dict with pagination metadata.
-    Compatible with SQLAlchemy pagination interface for template consistency.
-    """
-    total = len(items)
-    pages = max((total + per_page - 1) // per_page, 1)
-    page = max(1, min(page, pages))
-    start = (page - 1) * per_page
-    end = start + per_page
-    sliced = items[start:end]
-    
-    class ListPagination:
-        def __init__(self, items, page, pages, total, per_page):
-            self.items = items
-            self.page = page
-            self.pages = pages
-            self.total = total
-            self.per_page = per_page
-            self.has_prev = page > 1
-            self.has_next = page < pages
-            self.prev_num = page - 1 if page > 1 else None
-            self.next_num = page + 1 if page < pages else None
-        
-        def iter_pages(self, left_edge=2, left_current=2, right_current=3, right_edge=2):
-            """Generate page numbers for pagination display."""
-            last = 0
-            for num in range(1, self.pages + 1):
-                if num <= left_edge or \
-                   (self.page - left_current <= num <= self.page + right_current) or \
-                   num > self.pages - right_edge:
-                    if last + 1 != num:
-                        yield None
-                    yield num
-                    last = num
-    
-    return ListPagination(sliced, page, pages, total, per_page)
 
 
 @app.route('/slow_stock', methods=['GET', 'POST'])
