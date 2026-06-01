@@ -2656,8 +2656,6 @@ def create_and_run_job(job_type, task_func, payload=None, user_id=None):
 def load_user(user_id):
     return db.session.get(User, int(user_id))
 
-from datetime import date  # seguramente ya lo tienes más arriba
-
 @app.context_processor
 def inject_globals():
     """
@@ -2740,7 +2738,6 @@ def require_permission(permission):
 
 
 # ------------------ Audit Trail Helper ------------------
-import json
 
 def log_audit(action, status="success", message="", entity_type=None, entity_id=None, run_id=None, metadata=None):
     """
@@ -2979,8 +2976,6 @@ def has_active_simulation(sim_type=None):
 
 # Predicción: promedio móvil 3 semanas por SKU-Tienda
 
-from datetime import date
-from collections import defaultdict
 
 def generate_predictions(
     mode: str = "sma3_min3",
@@ -3285,7 +3280,7 @@ def generate_predictions(
     # Reuse cd_stock_lookup and active_cd_stock_date from step 3
     cd_stock = cd_stock_lookup
     as_of_date = active_cd_stock_date
-    print(f"[DISTRIBUTION DEBUG] as_of_date={as_of_date}")
+    app.logger.debug(f"[DISTRIBUTION] as_of_date={as_of_date}")
 
     per_product = defaultdict(list)
     for r in raw_preds:
@@ -4126,7 +4121,7 @@ def generate_predictions_from_macro(
     
     cd_stock = get_cd_stock_map()
     as_of_date = db.session.query(db.func.max(StockCD.as_of_date)).scalar()
-    print(f"[DISTRIBUTION DEBUG] as_of_date={as_of_date}")
+    app.logger.debug(f"[DISTRIBUTION] as_of_date={as_of_date}")
     
     store_stock_bulk = get_store_operational_stock_bulk()
     store_stock_lookup = {(pid, sid): qty for (sid, pid), qty in store_stock_bulk.items()}
@@ -4563,13 +4558,13 @@ def generate_predictions_from_macro(
             for v in exhaust_remainder_by_pid.values()
             if v["remainder"] > 0
         ]
-        print(
+        app.logger.debug(
             f"[PLAN] exhaust_cd_stock=True SKUs_processed={len(exhaust_remainder_by_pid)} "
             f"fully_cleared={_fully_cleared} with_remainder={len(_residual)}"
         )
         for _esku, _eavail, _eassigned, _erem in _residual[:20]:
-            print(f"[PLAN] sku={_esku} available_main={_eavail} "
-                  f"total_assigned={_eassigned} remainder={_erem}")
+            app.logger.debug(f"[PLAN] sku={_esku} available_main={_eavail} "
+                             f"total_assigned={_eassigned} remainder={_erem}")
 
     total_units = sum(int(it["suggested"]) for it in final_preds)
     cold_start_used = len([p for p in final_preds if 'COLD_START' in p.get('model_name', '')])
@@ -4581,24 +4576,19 @@ def generate_predictions_from_macro(
     cold_start_proportional = len([p for p in final_preds if p.get('reason_code') == 'COLD_START_PROPORTIONAL'])
     force_min_count = len([p for p in final_preds if p.get('reason_code') == 'FORCE_MIN_ALLOC'])
 
-    print(f"[DISTRIBUTION DEBUG] === RUN SAFETY CHECK ===")
-    print(f"[DISTRIBUTION DEBUG] Scope SKUs: {len(scope_skus_set)}")
-    print(f"[DISTRIBUTION DEBUG] SKUs with any macro sales rows: {len(skus_with_any_macro)}")
-    print(f"[DISTRIBUTION DEBUG] SKUs with SMA predictions: {len(skus_with_sales_estimation)}")
-    print(f"[DISTRIBUTION DEBUG] SKUs without macro sales (cold-start eligible): {len(skus_without_macro_sales)}")
-    print(f"[DISTRIBUTION DEBUG] SKUs skipped (no category / no cat sales / no CD): {len(cold_start_no_category)}")
+    app.logger.debug(
+        f"[DISTRIBUTION] safety_check scope={len(scope_skus_set)} macro_sales={len(skus_with_any_macro)} "
+        f"sma_preds={len(skus_with_sales_estimation)} cold_start={len(skus_without_macro_sales)} "
+        f"skipped={len(cold_start_no_category)} final={len(final_preds)} "
+        f"total_units={total_units} capped={capped_rows} max_row={max_single_row}"
+    )
     if cold_start_no_category:
         for skip in cold_start_no_category[:10]:
-            print(f"[DISTRIBUTION DEBUG]   skip: sku={skip['sku']} reason={skip['reason']}")
-    print(f"[DISTRIBUTION DEBUG] Final predictions: {len(final_preds)} ({sales_based_used} sales-based, {cold_start_used} cold start)")
-    print(f"[DISTRIBUTION DEBUG] Proportional: {cold_start_proportional} cold_start, {proportional_adjusted} break_adjust, {force_min_count} force_min")
-    print(f"[DISTRIBUTION DEBUG] Total units: {total_units}")
-    print(f"[DISTRIBUTION DEBUG] Capped rows (hit MAX_UNITS limit): {capped_rows}")
-    print(f"[DISTRIBUTION DEBUG] Max single row qty: {max_single_row}")
+            app.logger.debug(f"[DISTRIBUTION] skip sku={skip['sku']} reason={skip['reason']}")
     
     if total_units > TOTAL_UNITS_KILL_SWITCH:
         db.session.rollback()
-        print(f"[DISTRIBUTION KILL-SWITCH] ABORT: total_units ({total_units}) > {TOTAL_UNITS_KILL_SWITCH}")
+        app.logger.error(f"[DISTRIBUTION KILL-SWITCH] ABORT: total_units ({total_units}) > {TOTAL_UNITS_KILL_SWITCH}")
         raise ValueError(f"ABORT: Run exceeds safety limit. Total units ({total_units}) > {TOTAL_UNITS_KILL_SWITCH}. Distribution not saved.")
     
     # ── Per-store safety cap + redistribute (no abort) ───────────────────────
@@ -4610,7 +4600,7 @@ def generate_predictions_from_macro(
     safety_remainder_skus: list = []
 
     if max_single_row > MAX_UNITS_PER_STORE_EVENT:
-        print(f"[PLAN] safety limit exceeded — applying cap+redistribute (max={max_single_row} > limit={MAX_UNITS_PER_STORE_EVENT})")
+        app.logger.warning(f"[PLAN] safety limit exceeded — applying cap+redistribute (max={max_single_row} > limit={MAX_UNITS_PER_STORE_EVENT})")
         _cap_by_pid: dict = defaultdict(list)
         for _it in final_preds:
             _cap_by_pid[_it["product_id"]].append(_it)
@@ -4622,7 +4612,7 @@ def generate_predictions_from_macro(
                 _qty = int(_it.get("suggested", 0))
                 if _qty > MAX_UNITS_PER_STORE_EVENT:
                     _overflow += _qty - MAX_UNITS_PER_STORE_EVENT
-                    print(f"[PLAN] safety cap hit sku={_it.get('sku', _pid)} store={_it.get('store', _it['store_id'])} capped_at={MAX_UNITS_PER_STORE_EVENT} (was {_qty})")
+                    app.logger.warning(f"[PLAN] safety cap hit sku={_it.get('sku', _pid)} store={_it.get('store', _it['store_id'])} capped_at={MAX_UNITS_PER_STORE_EVENT} (was {_qty})")
                     _it["suggested"] = MAX_UNITS_PER_STORE_EVENT
                     _rc = _it.get("reason_code") or "OK"
                     _it["reason_code"] = "SAFETY_CAP" if _rc == "OK" else f"{_rc}+SAFETY_CAP"
@@ -4645,11 +4635,11 @@ def generate_predictions_from_macro(
                     _it["suggested"] = int(_it.get("suggested", 0)) + _give
                     _overflow -= _give
                     _redistributed += _give
-                    print(f"[PLAN] redistributed overflow sku={_it.get('sku', _pid)} store={_it.get('store', _it['store_id'])} qty={_give}")
+                    app.logger.debug(f"[PLAN] redistributed overflow sku={_it.get('sku', _pid)} store={_it.get('store', _it['store_id'])} qty={_give}")
 
             if _overflow > 0:
                 _sku_label = _pitems[0].get("sku", str(_pid)) if _pitems else str(_pid)
-                print(f"[PLAN] remainder left due to safety limit sku={_sku_label} qty={_overflow}")
+                app.logger.warning(f"[PLAN] remainder left due to safety limit sku={_sku_label} qty={_overflow}")
                 safety_remainder_skus.append(_sku_label)
                 safety_warning_issued = True
 
@@ -4657,7 +4647,7 @@ def generate_predictions_from_macro(
         total_units = sum(int(it["suggested"]) for it in final_preds)
         max_single_row = max((p.get("suggested", 0) for p in final_preds), default=0)
         capped_rows = len([p for p in final_preds if p.get("suggested", 0) == MAX_UNITS_PER_STORE_EVENT])
-        print(f"[PLAN] after safety cap+redistribute: total_units={total_units} max_single_row={max_single_row} safety_capped_pids={len(safety_remainder_skus)}")
+        app.logger.debug(f"[PLAN] after safety cap+redistribute: total_units={total_units} max_single_row={max_single_row} safety_capped_pids={len(safety_remainder_skus)}")
 
         if safety_warning_issued:
             _warn_note = (
@@ -4730,13 +4720,12 @@ def generate_predictions_from_macro(
     
     db.session.commit()
     
-    print(f"[DISTRIBUTION DEBUG] === RUN COMPLETED SUCCESSFULLY ===")
+    app.logger.info(f"[DISTRIBUTION] run completed: {len(final_preds)} predictions, {total_units} units")
     
     return run_id, len(final_preds), total_units
 
 
 from flask import g
-from datetime import date
 
 @app.context_processor
 def inject_sidebar_counts():
@@ -4868,7 +4857,7 @@ def wms_mobile_home():
             WmsReplenishmentRun.assigned_to_user_id == uid,
             WmsReplenishmentRun.status.in_(('ASSIGNED', 'IN_PROGRESS'))).count()
     except Exception as e:
-        print(f"[WMS MOBILE HOME] kpi error: {e}")
+        app.logger.warning(f"[WMS MOBILE HOME] kpi error: {e}")
     can_pack = False
     try:
         can_pack = current_user.has_permission('wms:pack_manage')
@@ -4884,27 +4873,6 @@ def wms_mobile_home():
     return render_template('wms_mobile_home.html',
                            kpi=kpi, can_pack=can_pack,
                            role_label=role_label, today_es=today_es)
-
-from datetime import date, timedelta
-from sqlalchemy import func
-
-from datetime import date, timedelta
-from sqlalchemy import func
-
-from datetime import date, timedelta
-from sqlalchemy import func
-
-from datetime import date, timedelta
-from collections import defaultdict
-
-from datetime import date, timedelta
-from sqlalchemy import func
-
-from datetime import date, timedelta
-from sqlalchemy import func
-
-from datetime import date
-from sqlalchemy import func, desc
 
 @app.route('/dashboard', methods=['GET'])
 @login_required
@@ -9250,8 +9218,6 @@ def process_sales_upload(job_id, payload):
 @login_required
 @require_permission('sales:upload')
 def upload():
-    import os
-    
     is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
     
     has_stock = db.session.query(StockSnapshot.id).first() is not None
@@ -9336,7 +9302,7 @@ def upload():
         user_id = current_user.id if current_user.is_authenticated else None
         include_held = request.form.get('include_held') == '1' and current_user.role == 'Admin'
         exhaust_cd_stock = request.form.get('exhaust_cd_stock') in ('1', 'true', 'True', 'on', 'yes')
-        print(f'[PLAN] exhaust_cd_stock={exhaust_cd_stock}')
+        app.logger.debug(f'[PLAN] exhaust_cd_stock={exhaust_cd_stock}')
 
         # ── Included stores filter ──────────────────────────────────────────
         store_scope = request.form.get('store_scope', 'all')
@@ -9420,10 +9386,8 @@ def upload():
             
             macro_count = db.session.query(func.count(SalesWeeklyAgg.id)).scalar() or 0
             if macro_count == 0:
-                print(f"[DISTRIBUTION WARNING] No macro sales loaded. Cold start will not work without category sales data.")
-            
-            print(f"[DISTRIBUTION REQUEST] === UPLOAD SUMMARY ===")
-            print(f"[DISTRIBUTION REQUEST] SKUs total: {len(sku_list)}")
+                app.logger.warning("[DISTRIBUTION] No macro sales loaded. Cold start will not work without category sales data.")
+
             skus_with_macro = set()
             skus_cold_start = set()
             skus_no_category = set()
@@ -9438,11 +9402,12 @@ def upload():
                     skus_cold_start.add(s)
                 else:
                     skus_no_category.add(s)
-            print(f"[DISTRIBUTION REQUEST] SKUs sales-based: {len(skus_with_macro)}")
-            print(f"[DISTRIBUTION REQUEST] SKUs cold_start_category: {len(skus_cold_start)}")
-            print(f"[DISTRIBUTION REQUEST] SKUs skipped (no category): {len(skus_no_category)}")
+            app.logger.debug(
+                f"[DISTRIBUTION] upload summary: total={len(sku_list)} sales_based={len(skus_with_macro)} "
+                f"cold_start={len(skus_cold_start)} skipped={len(skus_no_category)}"
+            )
             if skus_no_category:
-                print(f"[DISTRIBUTION REQUEST] Skipped SKUs: {list(skus_no_category)[:10]}")
+                app.logger.debug(f"[DISTRIBUTION] skipped SKUs (no category): {list(skus_no_category)[:10]}")
             
             run_id, n_preds, total_units = generate_predictions_from_macro(
                 scope_skus=sku_list,
@@ -9487,9 +9452,9 @@ def upload():
                 try:
                     draft_plan = _create_plan_from_run_draft(run_obj, user_id=user_id, status='DRAFT')
                     plan_id_for_review = draft_plan.id
-                    print(f'[PLAN] redirecting to review plan_id={plan_id_for_review}')
+                    app.logger.info(f'[PLAN] redirecting to review plan_id={plan_id_for_review}')
                 except Exception as e:
-                    print(f'[PLAN] ERROR creating draft plan: {e}')
+                    app.logger.error(f'[PLAN] ERROR creating draft plan: {e}')
 
             if plan_id_for_review:
                 review_url = url_for('distribution_review', plan_id=plan_id_for_review)
@@ -9571,15 +9536,12 @@ def generate_from_pending():
         meta = dict(meta or {})
         meta['responsable'] = current_user.username if current_user.is_authenticated else None
 
-    print(f"[DISTRIBUTION REQUEST] === GENERATE FROM PENDING ===")
-    print(f"[DISTRIBUTION REQUEST] SKUs total: {len(sku_list)}")
-    print(f"[DISTRIBUTION REQUEST] Mode: {analysis_mode}")
-    if included_store_ids:
-        print(f"[DISTRIBUTION REQUEST] Included stores: {len(included_store_ids)}")
+    app.logger.debug(
+        f"[DISTRIBUTION] generate_from_pending: skus={len(sku_list)} mode={analysis_mode}"
+        + (f" stores={len(included_store_ids)}" if included_store_ids else "")
+    )
 
     exhaust_cd_stock = request.form.get('exhaust_cd_stock') == '1'
-    if exhaust_cd_stock:
-        print(f"[DISTRIBUTION REQUEST] exhaust_cd_stock=True")
 
     try:
         run_id, n_preds, total_units = generate_predictions_from_macro(
@@ -9615,9 +9577,9 @@ def generate_from_pending():
             try:
                 draft_plan_p = _create_plan_from_run_draft(run_obj_p, user_id=user_id, status='DRAFT')
                 plan_id_for_review_p = draft_plan_p.id
-                print(f'[PLAN] redirecting to review plan_id={plan_id_for_review_p}')
+                app.logger.info(f'[PLAN] redirecting to review plan_id={plan_id_for_review_p}')
             except Exception as e_p:
-                print(f'[PLAN] ERROR creating draft plan: {e_p}')
+                app.logger.error(f'[PLAN] ERROR creating draft plan: {e_p}')
 
         if plan_id_for_review_p:
             review_url_p = url_for('distribution_review', plan_id=plan_id_for_review_p)
@@ -9911,10 +9873,6 @@ def upload_stock():
     upload_success = session.pop('upload_success', None)
     upload_error = session.pop('upload_error', None)
     return render_template('upload_stock.html', upload_success=upload_success, upload_error=upload_error)
-
-from datetime import date
-from sqlalchemy import func
-import io
 
 @app.route('/purchase_projection', methods=['GET', 'POST'])
 @login_required
@@ -16878,9 +16836,6 @@ def audit_view():
 # ======================================================
 # REBALANCING (Store-to-Store) ROUTES
 # ======================================================
-import uuid
-import math
-
 # Rebalancing constants
 REBALANCING_MAX_ROWS = 2000
 REBALANCING_MAX_UNITS_PER_SKU_PER_DEST = 20
@@ -19080,7 +19035,9 @@ def compute_slow_stock_analysis(params=None):
     """
     if params is None:
         params = SLOW_STOCK_PARAMS.copy()
-    
+
+    today = date.today()
+
     alert_eligible_skus = get_slow_stock_eligible_skus()
     alerts_logger.info(f"Slow Stock Analysis: {len(alert_eligible_skus)} SKUs eligible via NO_MOVEMENT alerts")
     
@@ -22256,8 +22213,8 @@ def planner():
     web_waves_progress  = [w for w in web_waves_all if w.status in _web_progress_statuses]
     web_waves_done      = [w for w in web_waves_all if w.status in _web_done_statuses]
 
-    print(f"[PLANNER-WMS] rendered WEB/manual waves in planner source={web_source_filter or 'ALL'} "
-          f"pending={len(web_waves_pending)} in_progress={len(web_waves_progress)} done={len(web_waves_done)}")
+    app.logger.debug(f"[PLANNER-WMS] rendered WEB/manual waves source={web_source_filter or 'ALL'} "
+                     f"pending={len(web_waves_pending)} in_progress={len(web_waves_progress)} done={len(web_waves_done)}")
 
     return render_template(
         'planner.html',
