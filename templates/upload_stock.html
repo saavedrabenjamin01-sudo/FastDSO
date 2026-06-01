@@ -99,6 +99,7 @@ document.addEventListener('DOMContentLoaded', function() {
               data-loader-title="Cargando Stock Tiendas"
               data-loader-msg="Guardando productos en el inventario de tiendas..."
               data-loader-icon="store">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
           <div class="upload-row-3">
             <div class="upload-field upload-field-file">
@@ -239,6 +240,7 @@ document.addEventListener('DOMContentLoaded', function() {
       <div class="modal-footer justify-content-center gap-2">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
         <form method="post" action="{{ url_for('reset_store_stock') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-danger"><i class="bi bi-trash3 me-1"></i>Sí, reiniciar</button>
         </form>
       </div>

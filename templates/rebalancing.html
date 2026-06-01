@@ -92,7 +92,8 @@
               data-loader-title="Procesando Redistribución"
               data-loader-msg="Evaluando stock de tiendas y generando transferencias sugeridas..."
               data-loader-icon="store-transfer">
-          
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
           <input type="hidden" name="weeks_window" id="autoWeeksWindow">
           <input type="hidden" name="target_woc_min" id="autoWocMin">
           <input type="hidden" name="target_woc_target" id="autoWocTarget">
@@ -852,6 +853,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
       fetch('/rebalancing/manual/calculate', {
         method: 'POST',
+        headers: { 'X-CSRFToken': getCsrfToken() },
         body: formData
       })
       .then(r => r.json())
@@ -921,7 +923,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     fetch('/rebalancing/manual/save', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
       body: JSON.stringify({ items: okItems })
     })
     .then(r => r.json())

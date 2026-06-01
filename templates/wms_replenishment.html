@@ -80,6 +80,7 @@
 
     {% if suggestions %}
     <form id="frmCreate" method="POST" action="{{ url_for('wms_replenishment_new') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="table-responsive">
         <table class="table table-hover mb-0 align-middle">
           <thead class="table-light">

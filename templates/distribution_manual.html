@@ -15,6 +15,7 @@
       </div>
       <div class="card-body">
         <form method="post" enctype="multipart/form-data" id="parseForm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="action" value="parse">
           <div class="mb-3">
             <label class="form-label fw-semibold">Archivo (CSV o XLSX)</label>
@@ -220,6 +221,7 @@
 
 <div class="d-flex gap-2 mb-4">
   <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="action" value="create">
     <input type="hidden" name="urgency" value="{{ urgency }}">
     <input type="hidden" name="observation" value="{{ observation }}">

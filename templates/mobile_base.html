@@ -231,6 +231,13 @@
       padding: 10px 14px 4px;
     }
   </style>
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <script>
+    function getCsrfToken() {
+      var el = document.querySelector('meta[name="csrf-token"]');
+      return el ? el.getAttribute('content') : '';
+    }
+  </script>
   {% block head %}{% endblock %}
 </head>
 

@@ -349,6 +349,7 @@
         </div>
 
         <form id="reviewForm" action="{{ url_for('distribution_review_save', plan_id=plan.id) }}" method="POST">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
           <!-- ════ LINE VIEW ════ -->
           <div id="lineView">
@@ -811,6 +812,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <form id="submitAuthForm" action="{{ url_for('distribution_review_submit_auth', plan_id=plan.id) }}" method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
           <p class="mb-3">El plan <strong>{{ plan.folio }}</strong> será enviado a autorización.</p>
           <div id="submit-auth-summary" class="mb-3 p-2 bg-light rounded" style="font-size:.85rem;"></div>
@@ -855,6 +857,7 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
         <form action="{{ url_for('distribution_review_confirm', plan_id=plan.id) }}" method="POST" style="display:inline;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-success"><i class="bi bi-check-circle me-1"></i>Confirmar y enviar</button>
         </form>
       </div>

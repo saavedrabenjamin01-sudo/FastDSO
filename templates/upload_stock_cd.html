@@ -16,6 +16,7 @@
               data-loader-title="Cargando Stock CD"
               data-loader-msg="Guardando productos en el inventario del Centro de Distribución..."
               data-loader-icon="warehouse">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
           <div class="upload-row-3">
             <div class="upload-field">
@@ -191,6 +192,7 @@
       <div class="modal-footer justify-content-center gap-2">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
         <form method="post" action="{{ url_for('reset_stock_cd') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-danger"><i class="bi bi-trash3 me-1"></i>Sí, reiniciar</button>
         </form>
       </div>

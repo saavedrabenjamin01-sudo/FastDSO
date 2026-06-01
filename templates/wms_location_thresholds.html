@@ -13,6 +13,7 @@
   </div>
 
   <form method="POST" class="card shadow-sm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="card-header d-flex justify-content-between">
       <span>{{ locations|length }} ubicaciones PICK activas</span>
       <button class="btn btn-primary btn-sm"><i class="bi bi-save"></i> Guardar cambios</button>

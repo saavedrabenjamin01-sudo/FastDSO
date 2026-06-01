@@ -660,7 +660,7 @@ function stopSkuCamera() {
 function logScan(scanType, scannedValue, expectedValue) {
   fetch('/api/wms/mobile/scans', {
     method: 'POST',
-    headers: {'Content-Type':'application/json'},
+    headers: {'Content-Type':'application/json', 'X-CSRFToken': getCsrfToken()},
     credentials: 'same-origin',
     body: JSON.stringify({
       wave_id: WAVE_ID,
@@ -678,7 +678,7 @@ function doPick(resId, qty, partial, note) {
   setActionButtonsLoading(true);
   fetch('/api/wms/mobile/reservations/' + resId + '/pick', {
     method: 'POST',
-    headers: {'Content-Type':'application/json'},
+    headers: {'Content-Type':'application/json', 'X-CSRFToken': getCsrfToken()},
     credentials: 'same-origin',
     body: JSON.stringify({ picked_qty: qty, note: note || '' })
   })
@@ -742,7 +742,7 @@ function submitIssue() {
   setActionButtonsLoading(true);
   fetch('/api/wms/mobile/reservations/' + RES_ID + '/issue', {
     method: 'POST',
-    headers: {'Content-Type':'application/json'},
+    headers: {'Content-Type':'application/json', 'X-CSRFToken': getCsrfToken()},
     credentials: 'same-origin',
     body: JSON.stringify({ missing_qty: qty, reason_code: reason, operator_note: note })
   })
@@ -790,7 +790,7 @@ function mobileStartWave(waveId, btn) {
   btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Iniciando…';
   fetch('/api/wms/mobile/waves/' + waveId + '/start', {
     method: 'POST',
-    headers: {'Content-Type':'application/json'},
+    headers: {'Content-Type':'application/json', 'X-CSRFToken': getCsrfToken()},
     credentials: 'same-origin'
   })
   .then(r => r.json())
@@ -812,7 +812,7 @@ function finishWave(waveId, btn) {
   btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Finalizando…';
   fetch('/api/wms/mobile/waves/' + waveId + '/finish', {
     method: 'POST',
-    headers: {'Content-Type':'application/json'},
+    headers: {'Content-Type':'application/json', 'X-CSRFToken': getCsrfToken()},
     credentials: 'same-origin'
   })
   .then(r => r.json())

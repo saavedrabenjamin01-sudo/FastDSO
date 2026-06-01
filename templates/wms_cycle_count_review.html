@@ -31,6 +31,7 @@
       {% if reviewed_count > 0 %}
       <form method="post" action="{{ url_for('wms_cycle_count_apply_all', run_id=run.id) }}"
             onsubmit="return confirm('¿Aplicar TODOS los ajustes de inventario para tareas REVIEWED?\n\nLas tareas con allocated > contado serán bloqueadas automáticamente. Esta acción modifica el stock del sistema.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn btn-warning btn-sm">
           <i class="bi bi-clipboard-data me-1"></i>Aplicar todos los ajustes ({{ reviewed_count }})
         </button>
@@ -38,6 +39,7 @@
       {% endif %}
       <form method="post" action="{{ url_for('wms_cycle_count_close', run_id=run.id) }}"
             onsubmit="return confirm('¿Cerrar este conteo? Las tareas no ajustadas quedarán sin aplicar al inventario.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn btn-success btn-sm">
           <i class="bi bi-check2-circle me-1"></i>Cerrar conteo
         </button>
@@ -49,6 +51,7 @@
   {% if run.status in ['DRAFT', 'ASSIGNED'] and current_user.has_permission('wms:count_manage') %}
   <div class="query-card mb-3" style="background:#f8fafc;">
     <form method="post" action="{{ url_for('wms_cycle_count_assign', run_id=run.id) }}" class="d-flex gap-2 align-items-end flex-wrap">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div style="min-width:260px;flex:1;">
         <label class="form-label fw-semibold mb-1">{% if run.status == 'DRAFT' %}Asignar operador{% else %}Reasignar operador{% endif %}</label>
         <select name="assigned_to" class="form-select form-select-sm" required>
@@ -235,6 +238,7 @@
             <td class="text-center text-nowrap">
               {% if t.status == 'COUNTED' %}
               <form method="post" action="{{ url_for('wms_cycle_count_task_review', run_id=run.id, task_id=t.id) }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-sm btn-outline-success" title="Marcar como revisada">
                   <i class="bi bi-check-lg"></i> Revisar
                 </button>
@@ -247,6 +251,7 @@
               {% elif t.status == 'REVIEWED' %}
               <form method="post" action="{{ url_for('wms_cycle_count_task_apply', run_id=run.id, task_id=t.id) }}" class="d-inline"
                     onsubmit="return confirm('¿Aplicar el ajuste de inventario para esta tarea? Stock pasará de {{ t.expected_qty }} a {{ t.counted_qty }}.');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-sm btn-warning" title="Aplicar ajuste de inventario">
                   <i class="bi bi-clipboard-data"></i> Aplicar
                 </button>
@@ -269,6 +274,7 @@
                 <div class="modal-dialog">
                   <div class="modal-content">
                     <form method="post" action="{{ url_for('wms_cycle_count_task_reject', run_id=run.id, task_id=t.id) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <div class="modal-header">
                         <h5 class="modal-title">Rechazar tarea #{{ t.id }}</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>

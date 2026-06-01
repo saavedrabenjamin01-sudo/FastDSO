@@ -168,7 +168,7 @@ function startWave(waveId, btn) {
   btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>&nbsp;Iniciando…';
   fetch('/api/wms/mobile/waves/' + waveId + '/start', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
     credentials: 'same-origin'
   })
   .then(r => r.json())

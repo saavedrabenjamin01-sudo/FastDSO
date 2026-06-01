@@ -11,6 +11,7 @@
   </div>
 
   <form method="post" enctype="multipart/form-data" id="recvForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="card mb-3">
       <div class="card-header"><strong>Encabezado</strong></div>
       <div class="card-body">

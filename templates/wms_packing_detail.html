@@ -62,6 +62,7 @@
     <div class="card-header d-flex justify-content-between align-items-center">
       <strong>Bultos</strong>
       <form method="post" action="{{ url_for('wms_packing_package_new', run_id=run.id) }}" class="d-flex gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input name="weight" type="number" step="0.01" placeholder="Peso (kg)" class="form-control form-control-sm" style="width:140px">
         <input name="volume" type="number" step="0.001" placeholder="Volumen (m³)" class="form-control form-control-sm" style="width:140px">
         <button class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Crear bulto</button>
@@ -83,6 +84,7 @@
       </div>
       {% if ps.pkg.status == 'OPEN' and run.status not in ('DISPATCHED','CLOSED') %}
       <form method="post" action="{{ url_for('wms_packing_package_close', run_id=run.id, pkg_id=ps.pkg.id) }}" onsubmit="return confirm('¿Cerrar bulto?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn btn-sm btn-outline-success"><i class="bi bi-check2"></i> Cerrar bulto</button>
       </form>
       {% endif %}
@@ -102,6 +104,7 @@
     {% if ps.pkg.status == 'OPEN' and run.status not in ('DISPATCHED','CLOSED') %}
     <div class="card-body bg-light">
       <form method="post" action="{{ url_for('wms_packing_package_add', run_id=run.id, pkg_id=ps.pkg.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="row g-2 align-items-end">
           {% for ln in lines %}
             {% if ln.qty_pending > 0 %}
@@ -124,18 +127,21 @@
   <div class="d-flex gap-2">
     {% if run.status == 'PACKED' %}
     <form method="post" action="{{ url_for('wms_packing_transition', run_id=run.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="new_status" value="READY_TO_DISPATCH">
       <button class="btn btn-primary"><i class="bi bi-truck"></i> Marcar listo para despacho</button>
     </form>
     {% endif %}
     {% if run.status == 'READY_TO_DISPATCH' %}
     <form method="post" action="{{ url_for('wms_packing_transition', run_id=run.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="new_status" value="DISPATCHED">
       <button class="btn btn-dark"><i class="bi bi-truck"></i> Marcar despachado</button>
     </form>
     {% endif %}
     {% if run.status == 'DISPATCHED' %}
     <form method="post" action="{{ url_for('wms_packing_transition', run_id=run.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="new_status" value="CLOSED">
       <button class="btn btn-outline-success"><i class="bi bi-check2-circle"></i> Cerrar packing</button>
     </form>

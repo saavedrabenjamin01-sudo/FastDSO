@@ -75,6 +75,7 @@
               <td class="text-muted small" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;">{{ r.submit_note or '-' }}</td>
               <td class="text-center">
                 <form method="post" action="{{ url_for('approve_and_send', run_id=r.run_id) }}" style="display:inline;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button type="submit" class="btn btn-xs btn-success" title="Aprobar y enviar a FastPlanner"><i class="bi bi-check-circle"></i> Aprobar</button>
                 </form>
                 <button type="button" class="btn btn-xs btn-outline-danger" data-bs-toggle="modal" data-bs-target="#rejectModal{{ r.id }}" title="Rechazar"><i class="bi bi-x-circle"></i></button>
@@ -209,6 +210,7 @@
                     {% endif %}
                     {% if current_user.role in ['Admin', 'Management'] and not r.is_active %}
                     <form method="post" action="{{ url_for('activate_run', run_id=r.run_id) }}" style="display:inline;">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <button type="submit" class="runs-action-btn runs-action-btn-success" title="Activar corrida">
                         <i class="bi bi-check-circle"></i>
                       </button>
@@ -224,6 +226,7 @@
                       {% for status in ['DRAFT', 'SIMULATED', 'APPROVED', 'EXECUTED', 'ARCHIVED'] %}
                       <li>
                         <form method="post" action="{{ url_for('change_run_status', run_id=r.run_id) }}">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                           <input type="hidden" name="status" value="{{ status }}">
                           <button type="submit" class="dropdown-item {% if r.status == status %}active{% endif %}">{{ status }}</button>
                         </form>
@@ -301,6 +304,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
       <form method="post" action="{{ url_for('submit_for_approval', run_id=r.run_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
           <p class="mb-3">Corrida: <strong>{{ r.folio or r.run_id[:8] }}</strong></p>
           <div class="mb-3">
@@ -337,6 +341,7 @@
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
       <form method="post" action="{{ url_for('reject_run', run_id=r.run_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
           <p class="mb-3">Corrida: <strong>{{ r.folio or r.run_id[:8] }}</strong></p>
           <div class="mb-3">
@@ -364,6 +369,7 @@
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
       <form id="approvalForm" method="post" action="{{ url_for('submit_for_approval', run_id=approval_modal_data.run_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
           <div class="approval-summary-card mb-4">
             <div class="approval-summary-header">

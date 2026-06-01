@@ -4,6 +4,7 @@
 <h3 class="mb-3">Proyección de Compras</h3>
 
 <form method="post" class="row g-3 mb-3">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="col-md-3">
     <label class="form-label">Lead time (semanas)</label>
     <input type="number" min="0" class="form-control" name="lead_time_w" value="{{ lead_time_w }}">
@@ -17,6 +18,7 @@
   </div>
   <div class="col-md-3 d-flex align-items-end">
     <form method="post" action="{{ url_for('export_purchase_projection') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="lead_time_w" value="{{ lead_time_w }}">
       <input type="hidden" name="safety_pct" value="{{ safety_pct }}">
       <button class="btn btn-outline-success w-100" type="submit">Exportar Excel</button>

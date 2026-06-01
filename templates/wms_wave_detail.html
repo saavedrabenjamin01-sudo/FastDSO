@@ -122,6 +122,7 @@
   {% endif %}
   {% if wave.status in ('PICKED', 'DONE') %}
   <form method="post" action="{{ url_for('wms_wave_close', wave_id=wave.id) }}" onsubmit="return confirm('¿Cerrar esta wave definitivamente?')">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit" class="btn btn-dark">
       <i class="bi bi-check2-square"></i> Cerrar Wave
     </button>
@@ -135,6 +136,7 @@
   <div class="modal-dialog modal-sm modal-dialog-centered">
     <div class="modal-content">
       <form method="post" action="{{ url_for('wms_wave_assign', wave_id=wave.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="next" value="detail">
         <div class="modal-header">
           <h6 class="modal-title"><i class="bi bi-person-plus"></i> Asignar Picker — Wave #{{ wave.id }}</h6>
@@ -427,7 +429,7 @@ async function apiStartWave(waveId) {
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
   try {
-    const r = await fetch(`/api/wms/waves/${waveId}/start`, {method:'POST', headers:{'Content-Type':'application/json'}});
+    const r = await fetch(`/api/wms/waves/${waveId}/start`, {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()}});
     const data = await r.json();
     if (data.ok) { location.reload(); }
     else { alert('Error: ' + (data.error || 'Sin respuesta')); btn.disabled = false; btn.innerHTML = '<i class="bi bi-play-circle"></i> Iniciar Picking'; }
@@ -444,7 +446,7 @@ async function confirmPick() {
   try {
     const r = await fetch(`/api/wms/tasks/${_activeTaskId}/pick`, {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken()},
       body: JSON.stringify({picked_qty: qty, note: note})
     });
     const data = await r.json();
@@ -465,7 +467,7 @@ async function confirmIssue() {
   try {
     const r = await fetch(`/api/wms/tasks/${_activeTaskId}/report-issue`, {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken()},
       body: JSON.stringify({missing_qty: qty, reason_code: reason, operator_note: note})
     });
     const data = await r.json();
@@ -480,7 +482,7 @@ async function apiFinishWave(waveId) {
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Finalizando...';
   try {
-    const r = await fetch(`/api/wms/waves/${waveId}/finish`, {method:'POST', headers:{'Content-Type':'application/json'}});
+    const r = await fetch(`/api/wms/waves/${waveId}/finish`, {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCsrfToken()}});
     const data = await r.json();
     if (data.ok) { location.reload(); }
     else {

@@ -47,6 +47,7 @@
   {% if items|length > 0 %}
   <div class="nomovement-bulk-actions mb-3">
     <form id="bulk-flag-form" method="POST" action="{{ url_for('flag_slow_stock_bulk') }}" class="d-inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="product_ids" id="bulk-product-ids" value="">
       <input type="hidden" name="return_url" value="{{ url_for('category_no_movement', category=category, window_days=window_days, store=store_name, page=page) }}">
       <button type="submit" class="btn btn-warning btn-sm" id="bulk-flag-btn" disabled>
@@ -54,6 +55,7 @@
       </button>
     </form>
     <form id="bulk-export-form" method="POST" action="{{ url_for('category_no_movement_export_selected') }}" class="d-inline ms-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="product_ids" id="export-product-ids" value="">
       <input type="hidden" name="category" value="{{ category }}">
       <button type="submit" class="btn btn-outline-success btn-sm" id="bulk-export-btn" disabled>
@@ -205,6 +207,7 @@
 </div>
 
 <form id="action-form" method="POST" style="display:none;">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="product_id" id="action-product-id" value="">
 </form>
 
@@ -228,6 +231,7 @@
       <div class="modal-footer border-0 pt-0">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
         <form method="POST" action="{{ url_for('flag_slow_stock_all_no_movement') }}" class="d-inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="category" value="{{ category }}">
           <input type="hidden" name="window_days" value="{{ window_days }}">
           <input type="hidden" name="store" value="{{ store_name }}">

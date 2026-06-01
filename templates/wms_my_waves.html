@@ -39,6 +39,7 @@
         <span class="badge mb-3" style="background:{{ sc.get(w.status, '#6b7280') }};">{{ w.status }}</span>
         {% if w.status == 'ASSIGNED' %}
         <form method="post" action="{{ url_for('wms_wave_start_picking', wave_id=w.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button class="btn btn-primary w-100"><i class="bi bi-play-fill"></i> Iniciar Picking</button>
         </form>
         {% elif w.status == 'IN_PROGRESS' %}

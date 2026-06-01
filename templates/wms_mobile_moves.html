@@ -87,6 +87,7 @@
     </div>
     <div class="mform-body">
       <form method="POST" action="{{ url_for('wms_moves_create') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <div class="mform-field">
           <label class="mform-label">
