@@ -1,4 +1,5 @@
 import os
+import json
 import secrets
 import io
 import uuid
@@ -10014,7 +10015,7 @@ def export_purchase_projection():
             cell.number_format = "@"
     output.seek(0)
 
-    fname = f"proyeccion_compra_{today.strftime('%Y%m%d')}.xlsx"
+    fname = f"proyeccion_compra_{date.today().strftime('%Y%m%d')}.xlsx"
     return send_file(
         output,
         as_attachment=True,
