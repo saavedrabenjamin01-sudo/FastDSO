@@ -42,4 +42,8 @@ Fase 1 de hardening de seguridad. Trabajamos en rama hardening/fase-1-seguridad.
 
 ## Bugs preexistentes pendientes (no relacionados a seguridad)
 
-- compute_slow_stock_analysis (app.py línea 19178): usa la variable `today` sin definirla en el scope de la función. Provoca NameError al submitear el form de /slow_stock. Detectado durante pruebas manuales de Sub-sesión 2C. Fix probable: agregar `today = date.today()` al inicio de la función. Pendiente para sesión de bug fixes.
+- [RESUELTO f29c9ef] compute_slow_stock_analysis: NameError en `today` — corregido en sesión de bug fixes.
+
+## Pendientes técnicos identificados
+
+- RUN_WORKFLOW_STATUSES: el status `'completed'` está en minúscula, inconsistente con el resto en MAYÚSCULA. Requiere migración de datos en BD antes de normalizar a `'COMPLETED'`.
