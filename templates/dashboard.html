@@ -90,7 +90,7 @@
   </div>
 
   {# B) Filters row (compact) #}
-  <form class="dashv1-filters" method="get" action="{{ url_for('dashboard') }}">
+  <form class="dashv1-filters" method="get" action="{{ url_for('dashboard.dashboard') }}">
     <div class="dashv1-filter">
       <label class="dashv1-label">Corrida</label>
       <select class="form-select form-select-sm dashv1-input" name="run_id">
@@ -124,7 +124,7 @@
 
     <div class="dashv1-actions">
       <button class="btn btn-primary dashv1-btn-apply">Aplicar</button>
-      <a class="btn btn-outline-secondary dashv1-btn-clear" href="{{ url_for('dashboard') }}">Limpiar</a>
+      <a class="btn btn-outline-secondary dashv1-btn-clear" href="{{ url_for('dashboard.dashboard') }}">Limpiar</a>
     </div>
   </form>
 

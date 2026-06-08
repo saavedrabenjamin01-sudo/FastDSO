@@ -5,7 +5,7 @@
 
   <div class="nomovement-header">
     <div class="nomovement-title-group">
-      <a href="{{ url_for('dashboard_category', category=category, window=window_days, store=store_name) }}" class="btn btn-sm btn-outline-secondary me-3">
+      <a href="{{ url_for('dashboard.dashboard_category', category=category, window=window_days, store=store_name) }}" class="btn btn-sm btn-outline-secondary me-3">
         <i class="bi bi-arrow-left me-1"></i>Volver
       </a>
       <div>
@@ -32,7 +32,7 @@
       </div>
     </div>
     <div class="nomovement-actions">
-      <a href="{{ url_for('category_no_movement_export', category=category, window_days=window_days, store=store_name) }}" class="btn btn-success btn-sm">
+      <a href="{{ url_for('dashboard.category_no_movement_export', category=category, window_days=window_days, store=store_name) }}" class="btn btn-success btn-sm">
         <i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel
       </a>
       <a href="{{ url_for('slow_stock', flagged=1, category=category) }}" class="btn btn-outline-warning btn-sm ms-2">
@@ -49,12 +49,12 @@
     <form id="bulk-flag-form" method="POST" action="{{ url_for('flag_slow_stock_bulk') }}" class="d-inline">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="product_ids" id="bulk-product-ids" value="">
-      <input type="hidden" name="return_url" value="{{ url_for('category_no_movement', category=category, window_days=window_days, store=store_name, page=page) }}">
+      <input type="hidden" name="return_url" value="{{ url_for('dashboard.category_no_movement', category=category, window_days=window_days, store=store_name, page=page) }}">
       <button type="submit" class="btn btn-warning btn-sm" id="bulk-flag-btn" disabled>
         <i class="bi bi-flag me-1"></i>Enviar seleccionados
       </button>
     </form>
-    <form id="bulk-export-form" method="POST" action="{{ url_for('category_no_movement_export_selected') }}" class="d-inline ms-2">
+    <form id="bulk-export-form" method="POST" action="{{ url_for('dashboard.category_no_movement_export_selected') }}" class="d-inline ms-2">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="product_ids" id="export-product-ids" value="">
       <input type="hidden" name="category" value="{{ category }}">
@@ -169,7 +169,7 @@
         <ul class="pagination pagination-sm mb-0">
           {% if page > 1 %}
           <li class="page-item">
-            <a class="page-link" href="{{ url_for('category_no_movement', category=category, window_days=window_days, store=store_name, page=page-1) }}">&laquo;</a>
+            <a class="page-link" href="{{ url_for('dashboard.category_no_movement', category=category, window_days=window_days, store=store_name, page=page-1) }}">&laquo;</a>
           </li>
           {% endif %}
           
@@ -178,7 +178,7 @@
             <li class="page-item active"><span class="page-link">{{ p }}</span></li>
             {% elif p == 1 or p == total_pages or (p >= page - 2 and p <= page + 2) %}
             <li class="page-item">
-              <a class="page-link" href="{{ url_for('category_no_movement', category=category, window_days=window_days, store=store_name, page=p) }}">{{ p }}</a>
+              <a class="page-link" href="{{ url_for('dashboard.category_no_movement', category=category, window_days=window_days, store=store_name, page=p) }}">{{ p }}</a>
             </li>
             {% elif p == page - 3 or p == page + 3 %}
             <li class="page-item disabled"><span class="page-link">...</span></li>
@@ -187,7 +187,7 @@
           
           {% if page < total_pages %}
           <li class="page-item">
-            <a class="page-link" href="{{ url_for('category_no_movement', category=category, window_days=window_days, store=store_name, page=page+1) }}">&raquo;</a>
+            <a class="page-link" href="{{ url_for('dashboard.category_no_movement', category=category, window_days=window_days, store=store_name, page=page+1) }}">&raquo;</a>
           </li>
           {% endif %}
         </ul>
@@ -230,12 +230,12 @@
       </div>
       <div class="modal-footer border-0 pt-0">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-        <form method="POST" action="{{ url_for('flag_slow_stock_all_no_movement') }}" class="d-inline">
+        <form method="POST" action="{{ url_for('dashboard.flag_slow_stock_all_no_movement') }}" class="d-inline">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="category" value="{{ category }}">
           <input type="hidden" name="window_days" value="{{ window_days }}">
           <input type="hidden" name="store" value="{{ store_name }}">
-          <input type="hidden" name="return_url" value="{{ url_for('category_no_movement', category=category, window_days=window_days, store=store_name) }}">
+          <input type="hidden" name="return_url" value="{{ url_for('dashboard.category_no_movement', category=category, window_days=window_days, store=store_name) }}">
           <button type="submit" class="btn btn-danger">
             <i class="bi bi-flag-fill me-1"></i>Confirmar y enviar todos
           </button>

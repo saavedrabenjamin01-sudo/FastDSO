@@ -12,7 +12,7 @@
   </div>
 
   {# B) Filter card #}
-  <form class="dashcat-filters" method="get" action="{{ url_for('dashboard_category') }}">
+  <form class="dashcat-filters" method="get" action="{{ url_for('dashboard.dashboard_category') }}">
     <div class="dashcat-filter">
       <label class="dashcat-label">Categoría</label>
       <select class="form-select form-select-sm dashcat-input" name="category" required>
@@ -44,7 +44,7 @@
 
     <div class="dashcat-actions">
       <button class="btn btn-primary dashcat-btn-apply">Aplicar</button>
-      <a class="btn btn-outline-secondary dashcat-btn-clear" href="{{ url_for('dashboard_category') }}">Limpiar</a>
+      <a class="btn btn-outline-secondary dashcat-btn-clear" href="{{ url_for('dashboard.dashboard_category') }}">Limpiar</a>
     </div>
   </form>
 
@@ -114,7 +114,7 @@
         </div>
         {% if health_data.dead_slow > 0 %}
         <div class="dashcat-nomovement-action">
-          <a href="{{ url_for('category_no_movement', category=selected_category, window_days=window_days, store=selected_store or '') }}" class="btn btn-sm btn-outline-warning">
+          <a href="{{ url_for('dashboard.category_no_movement', category=selected_category, window_days=window_days, store=selected_store or '') }}" class="btn btn-sm btn-outline-warning">
             <i class="bi bi-eye me-1"></i>Ver SKUs sin movimiento ({{ health_data.dead_slow }})
           </a>
         </div>
@@ -148,7 +148,7 @@
             <div class="suggested-action-label">Gestionar stock lento</div>
             <div class="suggested-action-hint">Marca SKUs sin movimiento para evitar compras innecesarias</div>
           </div>
-          <a href="{{ url_for('category_no_movement', category=selected_category, window_days=window_days, store=selected_store or '') }}" class="btn btn-sm btn-warning suggested-action-btn">
+          <a href="{{ url_for('dashboard.category_no_movement', category=selected_category, window_days=window_days, store=selected_store or '') }}" class="btn btn-sm btn-warning suggested-action-btn">
             <i class="bi bi-arrow-right"></i>
           </a>
         </div>

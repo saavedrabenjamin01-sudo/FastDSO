@@ -1357,7 +1357,7 @@ def reset_predictions():
         metadata={"deleted_count": count}
     )
     flash('✅ Se eliminaron todas las distribuciones sugeridas.', 'warning')
-    return redirect(url_for('dashboard'))
+    return redirect(url_for('dashboard.dashboard'))
 
 
 @bp.route('/reset_stock_cd', methods=['POST'])
@@ -1978,7 +1978,7 @@ def upload_stock_cd():
             return jsonify({
                 'ok': True,
                 'job_id': job_id,
-                'redirect_url': url_for('dashboard'),
+                'redirect_url': url_for('dashboard.dashboard'),
                 'message': 'Archivo recibido. Procesando...',
                 'category': 'success'
             })
@@ -2525,7 +2525,7 @@ def export_predictions():
 
     if not run_id:
         flash('No hay predicciones para exportar.', 'warning')
-        return redirect(url_for('dashboard'))
+        return redirect(url_for('dashboard.dashboard'))
 
     preds = (
         db.session.query(Prediction, Product, Store)
@@ -2593,7 +2593,7 @@ def export_predictions():
 
     if not rows:
         flash('No hay filas para exportar.', 'warning')
-        return redirect(url_for('dashboard'))
+        return redirect(url_for('dashboard.dashboard'))
 
     df = pd.DataFrame(rows)
     df["SKU"] = df["SKU"].astype(str)

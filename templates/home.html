@@ -3,12 +3,12 @@
 {% block page_title %}Inicio{% endblock %}
 
 {% block content %}
-<div class="container-fluid py-4">
+<div class="container-fluid py-4" data-home-animations>
 
   <!-- Welcome banner -->
   <div class="row mb-4">
     <div class="col-12">
-      <div class="card border-0" style="background:linear-gradient(135deg,#1d4ed8 0%,#3b82f6 60%,#60a5fa 100%);border-radius:16px;">
+      <div class="card border-0 js-home-banner" style="background:linear-gradient(135deg,#1d4ed8 0%,#3b82f6 60%,#60a5fa 100%);border-radius:16px;">
         <div class="card-body py-4 px-4 d-flex align-items-center gap-4">
           <img src="{{ url_for('static', filename='img/logo/fastdso_banner.jpg') }}"
                alt="FastDSO" style="height:56px;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.25);"
@@ -35,7 +35,7 @@
       'desc': 'KPIs de ventas, stock y predicciones en tiempo real.',
       'icon': 'bi-speedometer2',
       'color': '#1d4ed8',
-      'url': url_for('dashboard')
+      'url': url_for('dashboard.dashboard')
     }) %}
   {% endif %}
 
@@ -153,7 +153,7 @@
   <div class="row g-3">
     {% for mod in modules %}
     <div class="col-sm-6 col-md-4 col-xl-3">
-      <div class="card h-100 border-0 shadow-sm home-card" style="border-radius:14px;transition:transform .15s,box-shadow .15s;">
+      <div class="card h-100 border-0 shadow-sm home-card js-home-card" style="border-radius:14px;">
         <div class="card-body d-flex flex-column gap-2 p-4">
           <div class="d-flex align-items-center gap-3 mb-1">
             <div class="home-card-icon" style="background:{{ mod.color }}1a;color:{{ mod.color }};">
@@ -195,7 +195,6 @@
 
 <style>
 .home-card:hover {
-  transform: translateY(-3px);
   box-shadow: 0 8px 24px rgba(0,0,0,.1) !important;
 }
 .home-card-icon {
@@ -204,4 +203,9 @@
   flex-shrink: 0;
 }
 </style>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+<script src="{{ url_for('static', filename='js/home-animations.js') }}"></script>
 {% endblock %}

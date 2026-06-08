@@ -66,11 +66,11 @@
 
       <div class="sidebar-nav" style="display:flex;">
         {% if current_user.has_permission('dashboard:view') %}
-        <a class="nav-link" href="{{ url_for('dashboard') }}">
+        <a class="nav-link" href="{{ url_for('dashboard.dashboard') }}">
           <span class="nav-icon"><i class="bi bi-speedometer2"></i></span>
           <span class="nav-text">Dashboard</span>
         </a>
-        <a class="nav-link" href="{{ url_for('dashboard_category') }}">
+        <a class="nav-link" href="{{ url_for('dashboard.dashboard_category') }}">
           <span class="nav-icon"><i class="bi bi-tags"></i></span>
           <span class="nav-text">Dashboard por categoría</span>
         </a>
