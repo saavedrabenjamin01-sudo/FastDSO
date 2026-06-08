@@ -30,8 +30,11 @@ from models import (
 )
 from utils import (
     Pagination,
+    compute_risk_score,
+    get_alerts_summary,
     get_analysis_end_date,
     get_cd_operational_stock_bulk,
+    get_simulation_results,
     log_audit,
     normalize_sku,
     paginate_list,
@@ -48,7 +51,6 @@ bp = Blueprint('dashboard', __name__)
 @login_required
 @require_permission('dashboard:view')
 def dashboard():
-    from app import get_alerts_summary, get_simulation_results  # lazy: evita ciclo
     # --- Filtros globales ---
     store_filter = (request.args.get('store') or '').strip()
     folio_filter = (request.args.get('folio') or '').strip()
@@ -173,7 +175,7 @@ def dashboard():
     try:
         MOVEMENT_DAYS = 30
         cutoff_movement = today - timedelta(days=MOVEMENT_DAYS)
-        
+
         skus_with_movement = (
             db.session.query(func.count(func.distinct(SalesWeeklyAgg.product_id)))
             .filter(SalesWeeklyAgg.week_start >= cutoff_movement)
@@ -181,14 +183,18 @@ def dashboard():
             .scalar() or 0
         )
         if kpi_total_skus > 0:
-            kpi_pct_skus_no_movement = round(((kpi_total_skus - skus_with_movement) / kpi_total_skus) * 100, 1)
-        
-        kpi_stores_with_stockout = (
-            db.session.query(func.count(func.distinct(StockStore.store_id)))
-            .filter(StockStore.as_of_date == today)
-            .filter(StockStore.quantity == 0)
+            kpi_pct_skus_no_movement = round(
+                ((kpi_total_skus - skus_with_movement) / kpi_total_skus) * 100, 1
+            )
+
+        # Tiendas con stock cero: contar stores que no tienen ningún snapshot > 0 hoy
+        stores_with_stock = (
+            db.session.query(func.count(func.distinct(StockSnapshot.store_id)))
+            .filter(StockSnapshot.quantity > 0)
             .scalar() or 0
         )
+        total_stores = db.session.query(func.count(StockSnapshot.store_id.distinct())).scalar() or 0
+        kpi_stores_with_stockout = max(0, total_stores - stores_with_stock)
     except Exception:
         pass
 
@@ -781,7 +787,6 @@ def flag_slow_stock_all_no_movement():
         products = Product.query.filter(Product.id.in_(batch)).all()
         
         for product in products:
-            from app import compute_risk_score  # lazy: evita ciclo
             risk_score, risk_reason = compute_risk_score(product.id)
             product.eligible_for_distribution = False
             product.risk_score = risk_score

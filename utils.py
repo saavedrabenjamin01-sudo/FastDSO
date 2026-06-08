@@ -17,7 +17,9 @@ Regla de imports:
 """
 import json
 import logging
+import math
 import re as _re_module
+import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
@@ -25,7 +27,7 @@ from decimal import Decimal, InvalidOperation
 from functools import wraps
 from uuid import uuid4
 
-from flask import abort, flash, redirect, request, url_for
+from flask import abort, flash, redirect, request, session, url_for
 from flask_login import current_user as _current_user
 from sqlalchemy import func
 from sqlalchemy.orm import scoped_session, sessionmaker
@@ -35,6 +37,7 @@ from models import (
     AuditLog,
     InventoryBaseline, InventoryEvent,
     Job,
+    Product, SkuLifecycle,
     SalesWeeklyAgg,
     StockCD, StockSnapshot,
     WmsInventory,
@@ -657,3 +660,133 @@ def require_permission(permission):
             return f(*args, **kwargs)
         return decorated_function
     return decorator
+
+
+# ===========================================================================
+# 9. Simulation session helpers
+# ===========================================================================
+
+SIMULATION_EXPIRY_MINUTES = 30
+
+
+def get_simulation_results(sim_type):
+    """Recupera resultados de simulación desde la sesión Flask. None si expiró."""
+    if 'simulations' not in session:
+        return None
+    sim_data = session['simulations'].get(sim_type)
+    if not sim_data:
+        return None
+    timestamp = datetime.fromisoformat(sim_data['timestamp'])
+    if datetime.utcnow() - timestamp > timedelta(minutes=SIMULATION_EXPIRY_MINUTES):
+        clear_simulation(sim_type)
+        return None
+    return sim_data
+
+
+def clear_simulation(sim_type=None):
+    """Borra datos de simulación de la sesión."""
+    if 'simulations' not in session:
+        return
+    if sim_type:
+        session['simulations'].pop(sim_type, None)
+    else:
+        session['simulations'] = {}
+    session.modified = True
+
+
+def has_active_simulation(sim_type=None):
+    """Retorna True si hay una simulación activa (no expirada)."""
+    if sim_type:
+        return get_simulation_results(sim_type) is not None
+    return bool(session.get('simulations', {}))
+
+
+# ===========================================================================
+# 10. Alerts summary (caché 45 s)
+# ===========================================================================
+
+ALERTS_CACHE_TTL = 45
+_alerts_cache: dict = {'data': None, 'time': 0}
+
+
+def get_alerts_summary(store_filter=None):
+    """
+    Resumen de alertas con caché de 45 s.
+    Devuelve {high_count, medium_count, low_count, total_count}.
+    """
+    now = time.time()
+    if _alerts_cache['data'] is None or (now - _alerts_cache['time']) >= ALERTS_CACHE_TTL:
+        try:
+            from app import compute_alerts  # lazy: compute_alerts vive en app.py por ahora
+            _alerts_cache['data'] = compute_alerts()
+            _alerts_cache['time'] = now
+        except Exception:
+            _alerts_cache['data'] = []
+            _alerts_cache['time'] = now
+
+    all_alerts = _alerts_cache['data']
+    if store_filter:
+        all_alerts = [a for a in all_alerts
+                      if a.get('location') == store_filter and a.get('location_type') == 'store']
+
+    high   = sum(1 for a in all_alerts if a['severity'] == 'HIGH')
+    medium = sum(1 for a in all_alerts if a['severity'] == 'MEDIUM')
+    low    = sum(1 for a in all_alerts if a['severity'] == 'LOW')
+    return {'high_count': high, 'medium_count': medium, 'low_count': low,
+            'total_count': high + medium + low}
+
+
+# ===========================================================================
+# 11. Risk score (slow stock)
+# ===========================================================================
+
+def compute_risk_score(product_id):
+    """
+    Calcula risk score (0-100) para un SKU basado en ciclo de vida y stock.
+    Retorna: (risk_score, risk_reason)
+    """
+    today = date.today()
+    product = db.session.get(Product, product_id)
+    if not product:
+        return 0, "Producto no encontrado"
+
+    lifecycle = SkuLifecycle.query.filter_by(product_id=product_id).first()
+
+    days_since_last_sale = None
+    if lifecycle and lifecycle.last_sale_date_global:
+        days_since_last_sale = (today - lifecycle.last_sale_date_global).days
+    else:
+        last_sale = db.session.query(func.max(SalesWeeklyAgg.week_start)).filter(
+            SalesWeeklyAgg.product_id == product_id,
+            SalesWeeklyAgg.units > 0
+        ).scalar()
+        if last_sale:
+            days_since_last_sale = (today - last_sale).days
+
+    days_since_last_purchase = 0
+    if lifecycle and lifecycle.last_purchase_date:
+        days_since_last_purchase = (today - lifecycle.last_purchase_date).days
+
+    stock_cd = db.session.query(func.coalesce(func.sum(StockCD.quantity), 0)).filter(
+        StockCD.product_id == product_id
+    ).scalar() or 0
+    stock_stores = db.session.query(func.coalesce(func.sum(StockSnapshot.quantity), 0)).filter(
+        StockSnapshot.product_id == product_id
+    ).scalar() or 0
+    total_stock = int(stock_cd) + int(stock_stores)
+
+    score_sale = min(100, (days_since_last_sale / 120) * 100) if days_since_last_sale is not None else 100
+    score_stock = min(40, math.log10(total_stock + 1) * 10)
+    score_purchase = min(30, (days_since_last_purchase / 180) * 30) if days_since_last_purchase > 0 else 0
+    risk_score = max(0, min(100, int(score_sale + score_stock + score_purchase)))
+
+    reasons = []
+    if days_since_last_sale is not None:
+        reasons.append(f"Sin ventas hace {days_since_last_sale} días")
+    else:
+        reasons.append("Sin registro de ventas")
+    reasons.append(f"Stock total: {total_stock:,}")
+    if days_since_last_purchase > 0:
+        reasons.append(f"Última compra hace {days_since_last_purchase} días")
+
+    return risk_score, ", ".join(reasons)
