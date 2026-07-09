@@ -17,7 +17,7 @@
     <button class="btn btn-primary w-100" type="submit">Calcular</button>
   </div>
   <div class="col-md-3 d-flex align-items-end">
-    <form method="post" action="{{ url_for('export_purchase_projection') }}">
+    <form method="post" action="{{ url_for('inventory.export_purchase_projection') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="lead_time_w" value="{{ lead_time_w }}">
       <input type="hidden" name="safety_pct" value="{{ safety_pct }}">

@@ -9,7 +9,7 @@
       <p class="text-muted mb-0">
         {% if plan %}
         <i class="bi bi-clipboard-check"></i>
-        <a href="{{ url_for('planner_detail', plan_id=plan.id) }}" class="text-decoration-none">{{ plan.folio }}</a>
+        <a href="{{ url_for('planner.planner_detail', plan_id=plan.id) }}" class="text-decoration-none">{{ plan.folio }}</a>
         &nbsp;|&nbsp;
         {% elif wave.external_reference %}
         <i class="bi bi-globe me-1"></i>Ref: <strong>{{ wave.external_reference }}</strong> &nbsp;|&nbsp;

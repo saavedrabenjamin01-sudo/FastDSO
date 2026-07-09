@@ -1,0 +1,34 @@
+{
+  "name": "FastWMS",
+  "short_name": "FastWMS",
+  "description": "Gestión de bodega — FastDSO",
+  "start_url": "/wms/mobile/home",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b2b7a",
+  "theme_color": "#0b2b7a",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/static/img/logo/fastdso_icon_180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/img/logo/fastdso_logo_full_128.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    },
+    {
+      "src": "/static/img/logo/fastdso_logo_full_256.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    },
+    {
+      "src": "/static/img/logo/fastdso_logo_full_512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

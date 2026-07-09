@@ -18,7 +18,7 @@
       <strong>MODO SIMULACIÓN:</strong> Estos resultados no se guardaron en la base de datos.
       <span class="rebal-alert-meta">Generado: {{ run_info.created_at.strftime('%Y-%m-%d %H:%M') if run_info.created_at else 'N/A' }}</span>
     </div>
-    <a href="{{ url_for('clear_simulation_route', sim_type='rebalancing', redirect='rebalancing') }}" class="btn btn-sm rebal-btn-clear">
+    <a href="{{ url_for('distribution.clear_simulation_route', sim_type='rebalancing', redirect='rebalancing') }}" class="btn btn-sm rebal-btn-clear">
       <i class="bi bi-x-circle me-1"></i>Limpiar simulación
     </a>
   </div>
@@ -87,7 +87,7 @@
       </div>
 
       <div id="autoModeContent" class="rebal-mode-content active">
-        <form method="POST" action="{{ url_for('rebalancing') }}" id="autoRebalancingForm"
+        <form method="POST" action="{{ url_for('rebalancing.rebalancing') }}" id="autoRebalancingForm"
               data-loader="true"
               data-loader-title="Procesando Redistribución"
               data-loader-msg="Evaluando stock de tiendas y generando transferencias sugeridas..."
@@ -177,11 +177,11 @@
               </button>
               {% endif %}
               {% if run_info and not run_info.is_simulation %}
-              <a href="{{ url_for('export_rebalancing', run_id=run_info.run_id) }}" class="btn btn-sm rebal-btn-secondary">
+              <a href="{{ url_for('rebalancing.export_rebalancing', run_id=run_info.run_id) }}" class="btn btn-sm rebal-btn-secondary">
                 <i class="bi bi-download me-1"></i>Exportar
               </a>
               {% elif run_info and run_info.is_simulation %}
-              <a href="{{ url_for('export_simulation', sim_type='rebalancing') }}" class="btn btn-sm rebal-btn-warning">
+              <a href="{{ url_for('rebalancing.export_simulation', sim_type='rebalancing') }}" class="btn btn-sm rebal-btn-warning">
                 <i class="bi bi-download me-1"></i>Exportar Sim
               </a>
               {% endif %}

@@ -669,6 +669,24 @@ def require_permission(permission):
 SIMULATION_EXPIRY_MINUTES = 30
 
 
+def store_simulation_results(sim_type, results, kpis=None, cd_remaining=None, meta=None):
+    """
+    Guarda resultados de simulación en la sesión Flask.
+    sim_type: 'distribution', 'forecast', 'rebalancing'
+    """
+    if 'simulations' not in session:
+        session['simulations'] = {}
+    session['simulations'][sim_type] = {
+        'results':      results,
+        'kpis':         kpis or {},
+        'cd_remaining': cd_remaining or [],
+        'meta':         meta or {},
+        'timestamp':    datetime.utcnow().isoformat(),
+        'user_id':      _current_user.id if _current_user.is_authenticated else None,
+    }
+    session.modified = True
+
+
 def get_simulation_results(sim_type):
     """Recupera resultados de simulación desde la sesión Flask. None si expiró."""
     if 'simulations' not in session:

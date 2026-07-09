@@ -55,10 +55,12 @@
 
 {% block content %}
 <div class="slow-wrap">
-  <div class="slow-header">
-    <h1 class="slow-title">Stock Lento & Reasignación Inteligente</h1>
-    <p class="slow-subtitle">Identifica inventario muerto, lento o saludable y genera transferencias óptimas</p>
-  </div>
+  <header class="dash-header" style="margin-bottom: var(--space-5);">
+    <div class="dash-header-title">
+      <h1 class="dash-h1"><i class="bi bi-hourglass-split me-2" style="color:#7c3aed;"></i>Stock Lento &amp; Reasignación</h1>
+      <p class="dash-h1-sub">Identifica inventario muerto, lento o saludable y genera transferencias óptimas</p>
+    </div>
+  </header>
 
   {% if run_info %}
   <div class="slow-alert slow-alert-info">
@@ -75,7 +77,7 @@
       <i class="bi bi-sliders me-2"></i>Parámetros de Análisis
     </div>
     <div class="slow-card-body">
-      <form method="POST" action="{{ url_for('slow_stock') }}" id="slowStockForm"
+      <form method="POST" action="{{ url_for('inventory.slow_stock') }}" id="slowStockForm"
             data-loader="true"
             data-loader-title="Analizando Stock Lento"
             data-loader-msg="Evaluando ciclo de vida de productos y generando sugerencias..."
@@ -146,13 +148,13 @@
           {% endif %}
           
           {% if results %}
-          <a href="{{ url_for('export_slow_stock', export_type='store') }}" class="btn slow-btn-secondary">
+          <a href="{{ url_for('inventory.export_slow_stock', export_type='store') }}" class="btn slow-btn-secondary">
             <i class="bi bi-download me-1"></i>Exportar Tiendas
           </a>
-          <a href="{{ url_for('export_slow_stock', export_type='transfers') }}" class="btn slow-btn-secondary">
+          <a href="{{ url_for('inventory.export_slow_stock', export_type='transfers') }}" class="btn slow-btn-secondary">
             <i class="bi bi-download me-1"></i>Exportar Transferencias
           </a>
-          <a href="{{ url_for('export_slow_stock', export_type='cd') }}" class="btn slow-btn-secondary">
+          <a href="{{ url_for('inventory.export_slow_stock', export_type='cd') }}" class="btn slow-btn-secondary">
             <i class="bi bi-download me-1"></i>Exportar CD
           </a>
           {% endif %}
@@ -286,7 +288,7 @@
             <i class="bi bi-shop me-2"></i>Análisis por Tienda
           </div>
         </div>
-        <a href="{{ url_for('export_slow_stock', export_type='store') }}" class="btn btn-sm slow-btn-export">
+        <a href="{{ url_for('inventory.export_slow_stock', export_type='store') }}" class="btn btn-sm slow-btn-export">
           <i class="bi bi-download me-1"></i>Exportar
         </a>
       </div>
@@ -415,7 +417,7 @@
             <i class="bi bi-arrow-right me-1"></i>De tiendas con stock muerto/lento → a tiendas con demanda activa
           </div>
         </div>
-        <a href="{{ url_for('export_slow_stock', export_type='transfers') }}" class="btn btn-sm slow-btn-export">
+        <a href="{{ url_for('inventory.export_slow_stock', export_type='transfers') }}" class="btn btn-sm slow-btn-export">
           <i class="bi bi-download me-1"></i>Exportar
         </a>
       </div>
@@ -477,7 +479,7 @@
             <i class="bi bi-box-seam me-2"></i>Stock Muerto en Centro de Distribución
           </div>
         </div>
-        <a href="{{ url_for('export_slow_stock', export_type='cd') }}" class="btn btn-sm slow-btn-export">
+        <a href="{{ url_for('inventory.export_slow_stock', export_type='cd') }}" class="btn btn-sm slow-btn-export">
           <i class="bi bi-download me-1"></i>Exportar
         </a>
       </div>
@@ -544,7 +546,7 @@
       <p class="slow-upload-hint">
         Sube un archivo Excel/CSV con fechas de última compra o última venta para mejorar la precisión del análisis.
       </p>
-      <form method="POST" action="{{ url_for('upload_lifecycle') }}" enctype="multipart/form-data" class="slow-upload-form">
+      <form method="POST" action="{{ url_for('inventory.upload_lifecycle') }}" enctype="multipart/form-data" class="slow-upload-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="slow-upload-row">
           <select name="upload_type" class="form-select slow-upload-select">

@@ -18,7 +18,7 @@
   <!-- Filters card -->
   <div class="card border-0 shadow-sm mb-3">
     <div class="card-body py-2 px-3">
-      <form method="GET" action="{{ url_for('distributions') }}" class="row g-2 align-items-end" id="filterForm">
+      <form method="GET" action="{{ url_for('distribution.distributions') }}" class="row g-2 align-items-end" id="filterForm">
         <div class="col-12 col-sm-6 col-md-3 col-lg-2">
           <label class="form-label mb-1 fw-semibold" style="font-size:.74rem;">Buscar folio / corrida</label>
           <input type="text" name="search" class="form-control form-control-sm"
@@ -50,7 +50,7 @@
           <button type="submit" class="btn btn-sm btn-primary">
             <i class="bi bi-funnel-fill me-1"></i>Filtrar
           </button>
-          <a href="{{ url_for('distributions') }}" class="btn btn-sm btn-outline-secondary">
+          <a href="{{ url_for('distribution.distributions') }}" class="btn btn-sm btn-outline-secondary">
             <i class="bi bi-x-lg"></i>
           </a>
         </div>
@@ -147,14 +147,14 @@
             </td>
             <td class="text-center">
               <div class="d-flex gap-1 justify-content-center flex-wrap">
-                <a href="{{ url_for('distribution_review', plan_id=p.id) }}"
+                <a href="{{ url_for('distribution.distribution_review', plan_id=p.id) }}"
                    class="btn btn-xs btn-outline-primary"
                    title="Ver / Editar"
                    style="font-size:.7rem;padding:2px 7px;">
                   <i class="bi bi-pencil-square me-1"></i>{% if st in ('DRAFT','DRAFT_REVIEW') %}Editar{% else %}Ver{% endif %}
                 </a>
                 {% if current_user.has_permission('distribution:export') %}
-                <a href="{{ url_for('export_distribution_plan', plan_id=p.id) }}"
+                <a href="{{ url_for('distribution.export_distribution_plan', plan_id=p.id) }}"
                    class="btn btn-xs btn-outline-success"
                    title="Exportar Qty Final"
                    style="font-size:.7rem;padding:2px 7px;">
@@ -185,21 +185,21 @@
       <nav>
         <ul class="pagination pagination-sm mb-0">
           <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('distributions', page=pagination.prev_num, per_page=per_page, status=status_filter, responsable=responsable_filter, search=search, date_from=date_from, date_to=date_to) }}">
+            <a class="page-link" href="{{ url_for('distribution.distributions', page=pagination.prev_num, per_page=per_page, status=status_filter, responsable=responsable_filter, search=search, date_from=date_from, date_to=date_to) }}">
               &laquo;
             </a>
           </li>
           {% for pg in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
             {% if pg %}
             <li class="page-item {% if pg == pagination.page %}active{% endif %}">
-              <a class="page-link" href="{{ url_for('distributions', page=pg, per_page=per_page, status=status_filter, responsable=responsable_filter, search=search, date_from=date_from, date_to=date_to) }}">{{ pg }}</a>
+              <a class="page-link" href="{{ url_for('distribution.distributions', page=pg, per_page=per_page, status=status_filter, responsable=responsable_filter, search=search, date_from=date_from, date_to=date_to) }}">{{ pg }}</a>
             </li>
             {% else %}
             <li class="page-item disabled"><span class="page-link">…</span></li>
             {% endif %}
           {% endfor %}
           <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('distributions', page=pagination.next_num, per_page=per_page, status=status_filter, responsable=responsable_filter, search=search, date_from=date_from, date_to=date_to) }}">
+            <a class="page-link" href="{{ url_for('distribution.distributions', page=pagination.next_num, per_page=per_page, status=status_filter, responsable=responsable_filter, search=search, date_from=date_from, date_to=date_to) }}">
               &raquo;
             </a>
           </li>

@@ -6,11 +6,23 @@
 
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
   <!-- Bootstrap (solo CSS) -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 
   <!-- Bootstrap Icons -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
+
+  <!-- NProgress -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nprogress@0.2.0/nprogress.css">
+  <style>
+    #nprogress .bar { background: #60a5fa; height: 2px; }
+    #nprogress .peg { box-shadow: 0 0 8px #60a5fa; }
+    #nprogress .spinner-icon { display: none; }
+  </style>
 
   <!-- CSS global -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
@@ -25,25 +37,38 @@
 
 <body>
 
+<div class="mesh-bg">
+  <div class="mesh-blob mesh-blob-1"></div>
+  <div class="mesh-blob mesh-blob-2"></div>
+  <div class="mesh-blob mesh-blob-3"></div>
+  <div class="mesh-blob mesh-blob-4"></div>
+</div>
+
 <div class="app-shell" id="appShell">
 
   <!-- ========== SIDEBAR ========== -->
-  <aside class="sidebar">
+  <aside class="sidebar" id="appSidebar">
 
-    <!-- Brand -->
-    <div class="sb-brand">
-      <div class="sb-brand-icon">
-        <i class="bi bi-grid-3x3-gap-fill"></i>
+    <!-- Header del sidebar -->
+    <div class="sb-header">
+      <div class="sb-brand">
+        <div class="sb-brand-icon">
+          <i class="bi bi-boxes"></i>
+        </div>
+        <div class="sb-brand-text">
+          <div class="sb-brand-title">FastDSO</div>
+          <div class="sb-brand-subtitle">Distribution &amp; Sales</div>
+        </div>
       </div>
-      <div class="sb-brand-text">
-        <div class="sb-brand-title">FastDSO</div>
-        <div class="sb-brand-subtitle">Fast Distribution & Sales Operation</div>
-      </div>
+      <button class="sb-toggle" id="btnToggleSidebar" title="Colapsar menú">
+        <i class="bi bi-layout-sidebar"></i>
+      </button>
     </div>
+
     <div class="sb-divider"></div>
 
-    <!-- Scrollable nav area -->
-    <div class="sb-scroll">
+    <!-- Área scrolleable de navegación -->
+    <nav class="sb-scroll" id="sbNav">
 
     <!-- ===== 0) Inicio ===== -->
     {% if current_user.is_authenticated %}
@@ -53,10 +78,9 @@
     </a>
     {% endif %}
 
-    <div class="sidebar-section-label">Panel</div>
-
-    <!-- ===== 1) Ventas y Compras ===== -->
+    <!-- ===== Panel ===== -->
     {% if current_user.is_authenticated and (current_user.has_permission('dashboard:view') or current_user.has_permission('forecast_v2:view')) %}
+    <div class="sidebar-section-label">Panel</div>
     <div class="nav-group">
       <button class="nav-group-toggle" aria-expanded="true">
         <span class="nav-icon"><i class="bi bi-graph-up-arrow"></i></span>
@@ -76,7 +100,7 @@
         </a>
         {% endif %}
         {% if current_user.has_permission('forecast_v2:view') %}
-        <a class="nav-link" href="{{ url_for('purchase_forecast_v2') }}">
+        <a class="nav-link" href="{{ url_for('forecast.purchase_forecast_v2') }}">
           <span class="nav-icon"><i class="bi bi-graph-up"></i></span>
           <span class="nav-text">Forecast compra</span>
         </a>
@@ -85,8 +109,9 @@
     </div>
     {% endif %}
 
-    <!-- ===== 2) Carga de archivos ===== -->
+    <!-- ===== Carga de archivos ===== -->
     {% if current_user.is_authenticated and (current_user.has_permission('stock_cd:upload') or current_user.has_permission('stock_store:upload') or current_user.has_permission('sales:upload') or current_user.has_permission('sales_macro:upload')) %}
+    <div class="sidebar-section-label">Datos</div>
     <div class="nav-group">
       <button class="nav-group-toggle" aria-expanded="true">
         <span class="nav-icon"><i class="bi bi-cloud-arrow-up"></i></span>
@@ -123,8 +148,11 @@
     </div>
     {% endif %}
 
-    <!-- ===== 3) Stock ===== -->
+    <!-- ===== Stock ===== -->
     {% if current_user.is_authenticated and (current_user.has_permission('stock:query') or current_user.has_permission('slow_stock:view')) %}
+    {% if not (current_user.has_permission('stock_cd:upload') or current_user.has_permission('stock_store:upload') or current_user.has_permission('sales:upload') or current_user.has_permission('sales_macro:upload')) %}
+    <div class="sidebar-section-label">Datos</div>
+    {% endif %}
     <div class="nav-group">
       <button class="nav-group-toggle" aria-expanded="true">
         <span class="nav-icon"><i class="bi bi-box-seam"></i></span>
@@ -140,7 +168,7 @@
         </a>
         {% endif %}
         {% if current_user.has_permission('slow_stock:view') %}
-        <a class="nav-link" href="{{ url_for('slow_stock') }}">
+        <a class="nav-link" href="{{ url_for('inventory.slow_stock') }}">
           <span class="nav-icon"><i class="bi bi-hourglass-split"></i></span>
           <span class="nav-text">Stock lento</span>
         </a>
@@ -149,8 +177,9 @@
     </div>
     {% endif %}
 
-    <!-- ===== 4) Operaciones ===== -->
-    {% if current_user.is_authenticated and (current_user.has_permission('rebalancing:view') or current_user.has_permission('store_health:view') or current_user.has_permission('alerts:view') or current_user.has_permission('runs:view') or current_user.has_permission('planner:view')) %}
+    <!-- ===== Operaciones ===== -->
+    {% if current_user.is_authenticated and (current_user.has_permission('rebalancing:view') or current_user.has_permission('store_health:view') or current_user.has_permission('alerts:view') or current_user.has_permission('runs:view') or current_user.has_permission('planner:view') or current_user.has_permission('distribution:export')) %}
+    <div class="sidebar-section-label">Operaciones</div>
     <div class="nav-group">
       <button class="nav-group-toggle" aria-expanded="true">
         <span class="nav-icon"><i class="bi bi-diagram-3"></i></span>
@@ -160,48 +189,48 @@
 
       <div class="sidebar-nav" style="display:flex;">
         {% if current_user.has_permission('planner:view') %}
-        <a class="nav-link" href="{{ url_for('planner') }}">
+        <a class="nav-link" href="{{ url_for('planner.planner') }}">
           <span class="nav-icon"><i class="bi bi-kanban"></i></span>
           <span class="nav-text">FastPlanner</span>
         </a>
         {% endif %}
         {% if current_user.has_permission('rebalancing:view') %}
-        <a class="nav-link" href="{{ url_for('rebalancing') }}">
+        <a class="nav-link" href="{{ url_for('rebalancing.rebalancing') }}">
           <span class="nav-icon"><i class="bi bi-arrow-left-right"></i></span>
           <span class="nav-text">Redistribución</span>
         </a>
         {% endif %}
         {% if current_user.has_permission('store_health:view') %}
-        <a class="nav-link" href="{{ url_for('store_health') }}">
+        <a class="nav-link" href="{{ url_for('inventory.store_health') }}">
           <span class="nav-icon"><i class="bi bi-heart-pulse"></i></span>
           <span class="nav-text">Salud tiendas</span>
         </a>
         {% endif %}
         {% if current_user.has_permission('alerts:view') %}
-        <a class="nav-link" href="{{ url_for('alerts_page') }}">
+        <a class="nav-link" href="{{ url_for('inventory.alerts_page') }}">
           <span class="nav-icon"><i class="bi bi-exclamation-triangle"></i></span>
           <span class="nav-text">Alertas</span>
         </a>
         {% endif %}
         {% if current_user.has_permission('distribution:export') %}
-        <a class="nav-link" href="{{ url_for('distributions') }}">
+        <a class="nav-link" href="{{ url_for('distribution.distributions') }}">
           <span class="nav-icon"><i class="bi bi-box-arrow-up-right"></i></span>
           <span class="nav-text">Distribuciones</span>
         </a>
         {% endif %}
         {% if current_user.has_permission('runs:view') %}
-        <a class="nav-link" href="{{ url_for('distribution_manual') }}">
+        <a class="nav-link" href="{{ url_for('distribution.distribution_manual') }}">
           <span class="nav-icon"><i class="bi bi-file-earmark-plus"></i></span>
           <span class="nav-text">Distribución manual</span>
         </a>
-        <a class="nav-link" href="{{ url_for('runs') }}">
+        <a class="nav-link" href="{{ url_for('distribution.runs') }}">
           <span class="nav-icon"><i class="bi bi-clock-history"></i></span>
           <span class="nav-text">Centro de corridas</span>
           {% if sidebar_counts.pending_approvals > 0 %}
           <span class="sidebar-notify-badge">{{ sidebar_counts.pending_approvals }}</span>
           {% endif %}
         </a>
-        <a class="nav-link" href="{{ url_for('compare_runs') }}">
+        <a class="nav-link" href="{{ url_for('distribution.compare_runs') }}">
           <span class="nav-icon"><i class="bi bi-intersect"></i></span>
           <span class="nav-text">Comparar corridas</span>
         </a>
@@ -210,8 +239,9 @@
     </div>
     {% endif %}
 
-    <!-- ===== 5) FastWMS ===== -->
+    <!-- ===== FastWMS ===== -->
     {% if current_user.is_authenticated and current_user.has_permission('wms:view') %}
+    <div class="sidebar-section-label">WMS</div>
     <div class="nav-group">
       <button class="nav-group-toggle" aria-expanded="true">
         <span class="nav-icon"><i class="bi bi-building"></i></span>
@@ -294,8 +324,9 @@
     </div>
     {% endif %}
 
-    <!-- ===== 6) Administración ===== -->
+    <!-- ===== Administración ===== -->
     {% if current_user.is_authenticated and (current_user.has_permission('admin:users') or current_user.has_permission('audit:view') or current_user.has_permission('roles:manage')) %}
+    <div class="sidebar-section-label">Admin</div>
     <div class="nav-group">
       <button class="nav-group-toggle" aria-expanded="true">
         <span class="nav-icon"><i class="bi bi-gear"></i></span>
@@ -326,11 +357,10 @@
     </div>
     {% endif %}
 
-    </div><!-- end sb-scroll -->
+    </nav><!-- end sb-scroll -->
 
-    <!-- ===== Bottom ===== -->
-    <div class="sidebar-bottom">
-
+    <!-- Bottom: usuario + logout -->
+    <div class="sb-bottom">
       <div class="user-chip">
         <div class="user-avatar">
           {{ current_user.username[0:1] | upper if current_user.is_authenticated else 'U' }}
@@ -342,12 +372,10 @@
           <div class="user-role">{{ current_user.role if current_user.is_authenticated else 'Invitado' }}</div>
         </div>
       </div>
-
       <a class="nav-link logout-link" href="{{ url_for('auth.logout') }}">
         <span class="nav-icon"><i class="bi bi-box-arrow-right"></i></span>
         <span class="nav-text">Cerrar sesión</span>
       </a>
-
     </div>
 
   </aside>
@@ -358,16 +386,22 @@
     <!-- Topbar -->
     <div class="topbar">
       <div class="topbar-left">
-        <button class="btn btn-ghost" id="btnToggleSidebar">
-          <span class="burger"></span>
+        <button class="sb-toggle sb-toggle-topbar" id="btnToggleSidebarMobile" title="Abrir menú">
+          <i class="bi bi-list"></i>
         </button>
         <div class="page-title">{% block page_title %}Panel{% endblock %}</div>
       </div>
 
       <div class="topbar-right">
-        <div class="topbar-search">
-          <input type="text" class="form-control" placeholder="Buscar (próximamente)">
-        </div>
+        {% if current_user.is_authenticated and current_user.has_permission('wms:view') %}
+        <a href="{{ url_for('wms_mobile_home') }}" class="btn btn-sm btn-outline-secondary d-none d-md-inline-flex align-items-center gap-1" title="Ir a FastWMS móvil">
+          <i class="bi bi-phone"></i>
+          <span>WMS</span>
+        </a>
+        {% endif %}
+        <span class="topbar-username d-none d-md-inline text-muted small">
+          {{ current_user.username if current_user.is_authenticated else '' }}
+        </span>
       </div>
     </div>
 
@@ -390,36 +424,112 @@
 
 </div>
 
+<!-- Overlay para sidebar en mobile -->
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
 {% include '_processing_modal.html' %}
 
 <!-- Bootstrap JS (for modals, dropdowns, etc.) -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- NProgress -->
+<script src="https://cdn.jsdelivr.net/npm/nprogress@0.2.0/nprogress.js"></script>
 
 <!-- Processing Modal JS -->
 <script src="{{ url_for('static', filename='js/loader.js') }}"></script>
 
 <!-- ========== JS ========== -->
 <script>
-document.addEventListener("DOMContentLoaded", () => {
+(function() {
+  const STORAGE_KEY = 'fastdso_sidebar_collapsed';
+  const shell = document.getElementById('appShell');
+  const toggleBtn = document.getElementById('btnToggleSidebar');
+  const mobileToggleBtn = document.getElementById('btnToggleSidebarMobile');
+  const overlay = document.getElementById('sidebarOverlay');
 
-  // Sidebar collapse
-  document.getElementById("btnToggleSidebar")?.addEventListener("click", () => {
-    document.getElementById("appShell").classList.toggle("sidebar-collapsed");
+  if (localStorage.getItem(STORAGE_KEY) === '1') {
+    shell?.classList.add('sidebar-collapsed');
+  }
+
+  function handleDesktopToggle() {
+    if (window.innerWidth < 768) {
+      shell?.classList.toggle('sidebar-open');
+    } else {
+      const collapsed = shell?.classList.toggle('sidebar-collapsed');
+      localStorage.setItem(STORAGE_KEY, collapsed ? '1' : '0');
+    }
+  }
+
+  function handleMobileToggle() {
+    shell?.classList.toggle('sidebar-open');
+  }
+
+  toggleBtn?.addEventListener('click', handleDesktopToggle);
+  mobileToggleBtn?.addEventListener('click', handleMobileToggle);
+  overlay?.addEventListener('click', () => shell?.classList.remove('sidebar-open'));
+
+  NProgress.configure({ showSpinner: false, speed: 300, minimum: 0.1 });
+  document.addEventListener('click', function(e) {
+    const link = e.target.closest('a[href]');
+    if (link && link.href && !link.href.startsWith('#') &&
+        !link.href.startsWith('javascript') &&
+        link.origin === location.origin &&
+        !link.dataset.noProgress) {
+      NProgress.start();
+    }
   });
+  window.addEventListener('pageshow', () => NProgress.done());
 
-  // Nav groups
-  document.querySelectorAll(".nav-group-toggle").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const expanded = btn.getAttribute("aria-expanded") === "true";
-      btn.setAttribute("aria-expanded", !expanded);
-
+  document.querySelectorAll('.nav-group-toggle').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const expanded = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', !expanded);
       const menu = btn.nextElementSibling;
       if (menu) {
-        menu.style.display = expanded ? "none" : "flex";
+        menu.style.display = expanded ? 'none' : 'flex';
       }
     });
   });
 
+  // Resalta el nav-link activo según la ruta actual (glass "selección")
+  document.querySelectorAll('.nav-link[href]').forEach(link => {
+    if (link.pathname === location.pathname) {
+      link.classList.add('active');
+      let group = link.closest('.nav-group');
+      if (group) {
+        let toggle = group.querySelector('.nav-group-toggle');
+        let menu = toggle && toggle.nextElementSibling;
+        if (toggle) toggle.setAttribute('aria-expanded', 'true');
+        if (menu) menu.style.display = 'flex';
+      }
+    }
+  });
+})();
+</script>
+
+<!-- Contador animado de KPIs: 0 -> valor real, ~1s, con separador de miles es-CL -->
+<script>
+function animateKpi(el, endValue, opts) {
+  opts = opts || {};
+  const duration = opts.duration || 1000;
+  const steps = opts.steps || 28;
+  const suffix = opts.suffix || '';
+  if (!el || el.dataset.kpiDone) return;
+  el.dataset.kpiDone = '1';
+  const end = Number(endValue) || 0;
+  const stepMs = duration / steps;
+  const inc = end / steps;
+  let n = 0;
+  const timer = setInterval(() => {
+    n = Math.min(n + inc, end);
+    el.textContent = Math.round(n).toLocaleString('es-CL') + suffix;
+    if (n >= end) clearInterval(timer);
+  }, stepMs);
+}
+document.addEventListener('DOMContentLoaded', function() {
+  document.querySelectorAll('[data-kpi-value]').forEach(el => {
+    animateKpi(el, el.dataset.kpiValue, { suffix: el.dataset.kpiSuffix || '' });
+  });
 });
 </script>
 

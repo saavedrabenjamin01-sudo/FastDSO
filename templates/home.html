@@ -3,38 +3,14 @@
 {% block page_title %}Inicio{% endblock %}
 
 {% block content %}
-<div class="container-fluid py-4" data-home-animations>
-
-  <!-- Welcome banner -->
-  <div class="row mb-4">
-    <div class="col-12">
-      <div class="card border-0 js-home-banner" style="background:linear-gradient(135deg,#1d4ed8 0%,#3b82f6 60%,#60a5fa 100%);border-radius:16px;">
-        <div class="card-body py-4 px-4 d-flex align-items-center gap-4">
-          <img src="{{ url_for('static', filename='img/logo/fastdso_banner.jpg') }}"
-               alt="FastDSO" style="height:56px;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.25);"
-               onerror="this.style.display='none'">
-          <div>
-            <h3 class="mb-0 text-white fw-bold">Bienvenido a FastDSO</h3>
-            <p class="mb-1 text-white" style="opacity:.88;">
-              Hola, <strong>{{ current_user.username }}</strong>
-              {% if current_user.role_display %}&nbsp;&middot;&nbsp;{{ current_user.role_display }}{% endif %}
-            </p>
-            <small class="text-white" style="opacity:.72;">Selecciona un módulo para comenzar</small>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Module cards -->
-  {% set modules = [] %}
+{% set modules = [] %}
 
   {% if can('dashboard:view') %}
     {% set _ = modules.append({
       'title': 'Dashboard',
       'desc': 'KPIs de ventas, stock y predicciones en tiempo real.',
       'icon': 'bi-speedometer2',
-      'color': '#1d4ed8',
+      'accent': 'blue',
       'url': url_for('dashboard.dashboard')
     }) %}
   {% endif %}
@@ -44,8 +20,8 @@
       'title': 'Forecast de compra',
       'desc': 'Proyecciones de compra por SKU con análisis de ciclo de vida.',
       'icon': 'bi-graph-up',
-      'color': '#0891b2',
-      'url': url_for('purchase_forecast_v2')
+      'accent': 'cyan',
+      'url': url_for('forecast.purchase_forecast_v2')
     }) %}
   {% endif %}
 
@@ -54,7 +30,7 @@
       'title': 'Consulta de stock',
       'desc': 'Vista detallada de inventario por producto y tienda.',
       'icon': 'bi-box-seam',
-      'color': '#059669',
+      'accent': 'teal',
       'url': url_for('uploads.stock_query')
     }) %}
   {% endif %}
@@ -64,7 +40,7 @@
       'title': 'Generador de distribución',
       'desc': 'Carga ventas y genera sugerencias de distribución automáticas.',
       'icon': 'bi-truck',
-      'color': '#7c3aed',
+      'accent': 'indigo',
       'url': url_for('uploads.upload')
     }) %}
   {% endif %}
@@ -74,8 +50,9 @@
       'title': 'Centro de corridas',
       'desc': 'Gestiona, activa y compara corridas de distribución.',
       'icon': 'bi-clock-history',
-      'color': '#0369a1',
-      'url': url_for('runs')
+      'accent': 'blue',
+      'badge': sidebar_counts.pending_approvals,
+      'url': url_for('distribution.runs')
     }) %}
   {% endif %}
 
@@ -84,8 +61,8 @@
       'title': 'Distribución manual',
       'desc': 'Carga tu propio plan de distribución desde un archivo.',
       'icon': 'bi-upload',
-      'color': '#b45309',
-      'url': url_for('distribution_manual')
+      'accent': 'amber',
+      'url': url_for('distribution.distribution_manual')
     }) %}
   {% endif %}
 
@@ -94,8 +71,8 @@
       'title': 'FastPlanner',
       'desc': 'Kanban de ejecución de órdenes de distribución en CD.',
       'icon': 'bi-kanban',
-      'color': '#0f766e',
-      'url': url_for('planner')
+      'accent': 'teal',
+      'url': url_for('planner.planner')
     }) %}
   {% endif %}
 
@@ -104,7 +81,7 @@
       'title': 'FastWMS',
       'desc': 'Gestión de inventario por ubicación en el centro de distribución.',
       'icon': 'bi-building',
-      'color': '#4338ca',
+      'accent': 'indigo',
       'url': url_for('wms_inventory')
     }) %}
   {% endif %}
@@ -114,8 +91,8 @@
       'title': 'Alertas',
       'desc': 'Notificaciones proactivas de quiebres, sobrestock y SKUs silenciosos.',
       'icon': 'bi-bell',
-      'color': '#dc2626',
-      'url': url_for('alerts_page')
+      'accent': 'red',
+      'url': url_for('inventory.alerts_page')
     }) %}
   {% endif %}
 
@@ -124,8 +101,8 @@
       'title': 'Salud de tiendas',
       'desc': 'Índice diagnóstico 0–100 por tienda con Fill Rate, Break Rate y más.',
       'icon': 'bi-heart-pulse',
-      'color': '#be185d',
-      'url': url_for('store_health')
+      'accent': 'pink',
+      'url': url_for('inventory.store_health')
     }) %}
   {% endif %}
 
@@ -134,7 +111,7 @@
       'title': 'Gestión de usuarios',
       'desc': 'Administra cuentas de acceso y roles del sistema.',
       'icon': 'bi-people',
-      'color': '#374151',
+      'accent': 'slate',
       'url': url_for('admin.admin_users')
     }) %}
   {% endif %}
@@ -144,68 +121,71 @@
       'title': 'Gestión de perfiles',
       'desc': 'Configura los permisos de cada perfil de acceso.',
       'icon': 'bi-shield-lock',
-      'color': '#374151',
+      'accent': 'slate',
       'url': url_for('admin.admin_roles')
     }) %}
   {% endif %}
 
-  {% if modules %}
-  <div class="row g-3">
-    {% for mod in modules %}
-    <div class="col-sm-6 col-md-4 col-xl-3">
-      <div class="card h-100 border-0 shadow-sm home-card js-home-card" style="border-radius:14px;">
-        <div class="card-body d-flex flex-column gap-2 p-4">
-          <div class="d-flex align-items-center gap-3 mb-1">
-            <div class="home-card-icon" style="background:{{ mod.color }}1a;color:{{ mod.color }};">
-              <i class="bi {{ mod.icon }} fs-4"></i>
-            </div>
-            <h6 class="mb-0 fw-semibold">{{ mod.title }}</h6>
-          </div>
-          <p class="text-muted mb-0" style="font-size:.82rem;line-height:1.45;">{{ mod.desc }}</p>
-          <div class="mt-auto pt-2">
-            <a href="{{ mod.url }}" class="btn btn-sm w-100 fw-semibold"
-               style="background:{{ mod.color }};color:#fff;border-radius:8px;">
-              Abrir
-            </a>
-          </div>
-        </div>
+  <div class="home-wrap">
+
+  <!-- Hero de bienvenida -->
+  <div class="home-hero">
+    <div class="home-hero-text">
+      <div class="home-hero-greeting" id="homeGreeting">Hola</div>
+      <div class="home-hero-title">Hola, {{ current_user.username }}</div>
+      <div class="home-hero-sub">
+        {% if sidebar_counts.pending_approvals > 0 %}
+        Tienes <strong>{{ sidebar_counts.pending_approvals }}</strong> corrida(s) pendiente(s) de aprobación.
+        {% else %}
+        Selecciona un módulo para comenzar.
+        {% endif %}
       </div>
     </div>
-    {% endfor %}
+    <div class="home-hero-stats">
+      <div class="home-hero-stat">
+        <div class="home-hero-stat-value">{{ modules|length }}</div>
+        <div class="home-hero-stat-label">Módulos disponibles</div>
+      </div>
+      <div class="home-hero-stat">
+        <div class="home-hero-stat-value">{{ sidebar_counts.pending_approvals }}</div>
+        <div class="home-hero-stat-label">Pend. aprobación</div>
+      </div>
+      <div class="home-hero-stat">
+        <div class="home-hero-stat-value">{{ sidebar_counts.predictions }}</div>
+        <div class="home-hero-stat-label">Predicciones activas</div>
+      </div>
+    </div>
   </div>
 
+  {% if modules %}
+  <div class="home-modules-grid">
+    {% for mod in modules %}
+    <a href="{{ mod.url }}" class="home-mod-card home-accent-{{ mod.accent }}">
+      {% if mod.badge %}<span class="home-mod-badge">{{ mod.badge }}</span>{% endif %}
+      <div class="home-mod-icon"><i class="bi {{ mod.icon }}"></i></div>
+      <div class="home-mod-title">{{ mod.title }}</div>
+      <div class="home-mod-desc">{{ mod.desc }}</div>
+    </a>
+    {% endfor %}
+  </div>
   {% else %}
-  <!-- Empty state -->
-  <div class="row">
-    <div class="col-12">
-      <div class="card border-0 shadow-sm text-center py-5" style="border-radius:16px;">
-        <div class="card-body">
-          <div style="width:72px;height:72px;border-radius:50%;background:#f1f5f9;display:flex;align-items:center;justify-content:center;margin:0 auto 1.2rem;">
-            <i class="bi bi-lock text-muted" style="font-size:2rem;"></i>
-          </div>
-          <h5 class="fw-semibold text-muted">Tu perfil no tiene módulos habilitados.</h5>
-          <p class="text-muted mb-0">Contacta al administrador para solicitar acceso.</p>
-        </div>
-      </div>
-    </div>
+  <div class="home-empty">
+    <div class="home-empty-icon"><i class="bi bi-lock"></i></div>
+    <div class="home-empty-title">Sin módulos habilitados</div>
+    <div class="home-empty-hint">Tu perfil no tiene acceso a ningún módulo. Contacta al administrador.</div>
   </div>
   {% endif %}
 
 </div>
-
-<style>
-.home-card:hover {
-  box-shadow: 0 8px 24px rgba(0,0,0,.1) !important;
-}
-.home-card-icon {
-  width: 44px; height: 44px; border-radius: 10px;
-  display: flex; align-items: center; justify-content: center;
-  flex-shrink: 0;
-}
-</style>
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
-<script src="{{ url_for('static', filename='js/home-animations.js') }}"></script>
+<script>
+  (function() {
+    var h = new Date().getHours();
+    var greeting = h < 12 ? 'Buenos días ☀️' : (h < 19 ? 'Buenas tardes' : 'Buenas noches 🌙');
+    var el = document.getElementById('homeGreeting');
+    if (el) el.textContent = greeting;
+  })();
+</script>
 {% endblock %}

@@ -878,7 +878,7 @@ def upload():
                     logger.error(f'[PLAN] ERROR creating draft plan: {e}')
 
             if plan_id_for_review:
-                review_url = url_for('distribution_review', plan_id=plan_id_for_review)
+                review_url = url_for('distribution.distribution_review', plan_id=plan_id_for_review)
                 if is_ajax:
                     return jsonify({'ok': True, 'message': msg, 'category': 'success', 'redirect_url': review_url})
                 flash(msg, 'success')
@@ -890,10 +890,10 @@ def upload():
                     'ok': True,
                     'message': msg,
                     'category': 'success',
-                    'redirect_url': url_for('runs')
+                    'redirect_url': url_for('distribution.runs')
                 })
             flash(msg, 'success')
-            return redirect(url_for('runs'))
+            return redirect(url_for('distribution.runs'))
             
         except Exception as e:
             db.session.rollback()
@@ -1003,7 +1003,7 @@ def generate_from_pending():
                 logger.error(f'[PLAN] ERROR creating draft plan: {e_p}')
 
         if plan_id_for_review_p:
-            review_url_p = url_for('distribution_review', plan_id=plan_id_for_review_p)
+            review_url_p = url_for('distribution.distribution_review', plan_id=plan_id_for_review_p)
             if is_ajax:
                 return jsonify({'ok': True, 'message': msg, 'category': 'success', 'redirect_url': review_url_p})
             flash(msg, 'success')
@@ -1011,9 +1011,9 @@ def generate_from_pending():
 
         # Fallback if plan creation failed
         if is_ajax:
-            return jsonify({'ok': True, 'message': msg, 'category': 'success', 'redirect_url': url_for('runs')})
+            return jsonify({'ok': True, 'message': msg, 'category': 'success', 'redirect_url': url_for('distribution.runs')})
         flash(msg, 'success')
-        return redirect(url_for('runs'))
+        return redirect(url_for('distribution.runs'))
 
     except Exception as e:
         db.session.rollback()
@@ -2289,7 +2289,7 @@ def stock_query_export():
 
     if len(filtered_pids) > MAX_EXPORT_ROWS:
         flash(f'El resultado tiene {len(filtered_pids):,} filas, lo que excede el máximo de {MAX_EXPORT_ROWS:,}. Refine los filtros.', 'warning')
-        return redirect(url_for('stock_query', **request.args))
+        return redirect(url_for('uploads.stock_query', **request.args))
 
     BATCH_SIZE = 500
     products_by_id = {}
@@ -2465,12 +2465,12 @@ def clear_product_hold(product_id):
     
     if not product.is_on_hold:
         flash(f'SKU {product.sku} no está en hold', 'warning')
-        return redirect(url_for('stock_query', sku=product.sku))
+        return redirect(url_for('uploads.stock_query', sku=product.sku))
     
     clear_reason = request.form.get('clear_reason', '').strip()
     if not clear_reason:
         flash('Debe proporcionar un motivo para liberar el hold', 'danger')
-        return redirect(url_for('stock_query', sku=product.sku))
+        return redirect(url_for('uploads.stock_query', sku=product.sku))
     
     old_reason = product.hold_reason
     old_source = product.hold_source
@@ -2496,7 +2496,7 @@ def clear_product_hold(product_id):
     
     db.session.commit()
     flash(f'Hold liberado exitosamente para SKU {product.sku}', 'success')
-    return redirect(url_for('stock_query', sku=product.sku))
+    return redirect(url_for('uploads.stock_query', sku=product.sku))
 
 
 @bp.route('/export_predictions', methods=['GET'])

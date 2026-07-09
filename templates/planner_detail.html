@@ -3,7 +3,7 @@
 {% block content %}
 <div class="content-header">
   <div class="d-flex align-items-center gap-3">
-    <a href="{{ url_for('planner') }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left"></i></a>
+    <a href="{{ url_for('planner.planner') }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left"></i></a>
     <div>
       <h1 class="mb-0"><i class="bi bi-clipboard-check"></i> {{ plan.folio }}</h1>
       <p class="text-muted mb-0">Detalle del plan de distribución</p>
@@ -93,7 +93,7 @@
         <span class="fw-semibold"><i class="bi bi-list-ul"></i> Líneas del Plan</span>
         <div class="d-flex gap-2 align-items-center">
           <span class="text-muted small">{{ total_lines }} líneas</span>
-          <a href="{{ url_for('planner_export_picking', plan_id=plan.id) }}" class="btn btn-sm btn-success"><i class="bi bi-download"></i> Exportar Picking</a>
+          <a href="{{ url_for('planner.planner_export_picking', plan_id=plan.id) }}" class="btn btn-sm btn-success"><i class="bi bi-download"></i> Exportar Picking</a>
         </div>
       </div>
       <div class="card-body p-0">
@@ -132,17 +132,17 @@
           <ul class="pagination pagination-sm mb-0 justify-content-center">
             {% if page > 1 %}
             <li class="page-item">
-              <a class="page-link" href="{{ url_for('planner_detail', plan_id=plan.id, page=page-1) }}">Anterior</a>
+              <a class="page-link" href="{{ url_for('planner.planner_detail', plan_id=plan.id, page=page-1) }}">Anterior</a>
             </li>
             {% endif %}
             {% for p in range(1, total_pages + 1) %}
             <li class="page-item {% if p == page %}active{% endif %}">
-              <a class="page-link" href="{{ url_for('planner_detail', plan_id=plan.id, page=p) }}">{{ p }}</a>
+              <a class="page-link" href="{{ url_for('planner.planner_detail', plan_id=plan.id, page=p) }}">{{ p }}</a>
             </li>
             {% endfor %}
             {% if page < total_pages %}
             <li class="page-item">
-              <a class="page-link" href="{{ url_for('planner_detail', plan_id=plan.id, page=page+1) }}">Siguiente</a>
+              <a class="page-link" href="{{ url_for('planner.planner_detail', plan_id=plan.id, page=page+1) }}">Siguiente</a>
             </li>
             {% endif %}
           </ul>
@@ -157,7 +157,7 @@
         <span class="fw-semibold"><i class="bi bi-pencil-square"></i> Notas de Almacén</span>
       </div>
       <div class="card-body">
-        <form method="post" action="{{ url_for('planner_notes', plan_id=plan.id) }}">
+        <form method="post" action="{{ url_for('planner.planner_notes', plan_id=plan.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <textarea name="notes_warehouse" class="form-control mb-3" rows="3" placeholder="Añadir notas del almacén...">{{ plan.notes_warehouse or '' }}</textarea>
           <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-save"></i> Guardar Notas</button>
@@ -184,17 +184,17 @@
       </div>
       <div class="card-body d-grid gap-2">
         {% if plan.status == 'APPROVED' %}
-        <form method="post" action="{{ url_for('planner_take', plan_id=plan.id) }}">
+        <form method="post" action="{{ url_for('planner.planner_take', plan_id=plan.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-success w-100"><i class="bi bi-hand-index"></i> Tomar Plan</button>
         </form>
         {% elif plan.status == 'IN_PROGRESS' %}
-        <form method="post" action="{{ url_for('planner_pack', plan_id=plan.id) }}">
+        <form method="post" action="{{ url_for('planner.planner_pack', plan_id=plan.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-info w-100"><i class="bi bi-box-seam"></i> Marcar como Empacado</button>
         </form>
         {% elif plan.status == 'PACKED' %}
-        <form method="post" action="{{ url_for('planner_dispatch', plan_id=plan.id) }}">
+        <form method="post" action="{{ url_for('planner.planner_dispatch', plan_id=plan.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-warning w-100"><i class="bi bi-truck"></i> Marcar como Despachado</button>
         </form>
@@ -271,7 +271,7 @@
           <i class="bi bi-x-circle"></i> Sin pick wave vinculada
         </div>
         {% if can_manage and plan.status in ('APPROVED', 'IN_PROGRESS') %}
-        <form method="post" action="{{ url_for('planner_ensure_wave', plan_id=plan.id) }}" class="mt-2">
+        <form method="post" action="{{ url_for('planner.planner_ensure_wave', plan_id=plan.id) }}" class="mt-2">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-sm btn-outline-warning w-100">
             <i class="bi bi-lightning"></i> Crear / Recuperar Wave
@@ -382,7 +382,7 @@
         <h5 class="modal-title" id="modalAsignarPickerLabel"><i class="bi bi-person-plus"></i> Asignar Picker</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
-      <form method="post" action="{{ url_for('planner_assign_picker', plan_id=plan.id) }}">
+      <form method="post" action="{{ url_for('planner.planner_assign_picker', plan_id=plan.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
           <p class="text-muted small">Asigna un operador de almacén para ejecutar la Pick Wave <strong>#{{ latest_wave.id }}</strong> del folio <strong>{{ plan.folio }}</strong>.</p>
@@ -412,7 +412,7 @@
         <h5 class="modal-title"><i class="bi bi-check-circle"></i> Cerrar Folio y Generar Envío: {{ plan.folio }}</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
-      <form method="post" action="{{ url_for('planner_close', plan_id=plan.id) }}" enctype="multipart/form-data">
+      <form method="post" action="{{ url_for('planner.planner_close', plan_id=plan.id) }}" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
 

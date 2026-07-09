@@ -3,13 +3,13 @@
 
 <div class="dashv1">
 
-  {# A) Header strip #}
-  <div class="dashcat-header">
-    <div class="dashcat-title-group">
-      <h1 class="dashcat-title"><i class="bi bi-grid-3x3-gap me-2"></i>Dashboard por categoría</h1>
-      <p class="dashcat-subtitle">Visión macro operacional basada en ventas y stock recientes</p>
+  {# A) Header + filtros inline (mismo patrón que dashboard) #}
+  <header class="dash-header dashcat-top">
+    <div class="dash-header-title">
+      <h1 class="dash-h1"><i class="bi bi-grid-3x3-gap me-2 text-primary"></i>Dashboard por categoría</h1>
+      <p class="dash-h1-sub">Visión macro operacional basada en ventas y stock recientes{% if selected_category %}&nbsp;·&nbsp;<strong>{{ selected_category }}</strong>{% endif %}</p>
     </div>
-  </div>
+  </header>
 
   {# B) Filter card #}
   <form class="dashcat-filters" method="get" action="{{ url_for('dashboard.dashboard_category') }}">
@@ -99,7 +99,7 @@
     <div class="dashcat-health">
       <div class="dashcat-health-header">
         <span class="dashcat-health-title"><i class="bi bi-heart-pulse me-2"></i>Estado de SKUs</span>
-        <a href="{{ url_for('slow_stock') }}?category={{ selected_category }}" class="btn btn-sm btn-outline-secondary">Ver stock lento</a>
+        <a href="{{ url_for('inventory.slow_stock') }}?category={{ selected_category }}" class="btn btn-sm btn-outline-secondary">Ver stock lento</a>
       </div>
       <div class="dashcat-health-content">
         <div class="dashcat-health-chips">
@@ -158,7 +158,7 @@
             <div class="suggested-action-label">Revisar alertas</div>
             <div class="suggested-action-hint">Ver alertas de stock excedente o sin rotación</div>
           </div>
-          <a href="{{ url_for('alerts_page') }}?category={{ selected_category }}" class="btn btn-sm btn-outline-primary suggested-action-btn">
+          <a href="{{ url_for('inventory.alerts_page') }}?category={{ selected_category }}" class="btn btn-sm btn-outline-primary suggested-action-btn">
             <i class="bi bi-arrow-right"></i>
           </a>
         </div>
@@ -168,7 +168,7 @@
             <div class="suggested-action-label">Redistribuir stock</div>
             <div class="suggested-action-hint">Balancea inventario entre tiendas con exceso y faltante</div>
           </div>
-          <a href="{{ url_for('rebalancing', category=category) }}" class="btn btn-sm btn-outline-success suggested-action-btn">
+          <a href="{{ url_for('rebalancing.rebalancing', category=category) }}" class="btn btn-sm btn-outline-success suggested-action-btn">
             <i class="bi bi-arrow-right"></i>
           </a>
         </div>
@@ -272,8 +272,9 @@ function buildCharts() {
       marker: { color: '#3b82f6', cornerradius: 4 }
     }], {
       margin: { t: 20, b: 80, l: 60, r: 20 },
-      xaxis: { tickangle: -45, tickfont: { size: 10 } },
-      yaxis: { title: 'Unidades vendidas' },
+      font: { family: 'Plus Jakarta Sans, system-ui, sans-serif', color: 'rgba(255,255,255,.55)' },
+      xaxis: { tickangle: -45, tickfont: { size: 10, color: 'rgba(255,255,255,.4)' }, gridcolor: 'rgba(255,255,255,.08)', linecolor: 'rgba(255,255,255,.15)' },
+      yaxis: { title: 'Unidades vendidas', gridcolor: 'rgba(255,255,255,.08)', linecolor: 'rgba(255,255,255,.15)', tickfont: { color: 'rgba(255,255,255,.4)' } },
       paper_bgcolor: 'transparent',
       plot_bgcolor: 'transparent'
     }, { responsive: true, displayModeBar: false });
@@ -293,7 +294,9 @@ function buildCharts() {
       marker: { color: ['#10b981', '#f59e0b'], cornerradius: 4 }
     }], {
       margin: { t: 20, b: 40, l: 60, r: 20 },
-      yaxis: { title: 'Unidades' },
+      font: { family: 'Plus Jakarta Sans, system-ui, sans-serif', color: 'rgba(255,255,255,.55)' },
+      xaxis: { tickfont: { color: 'rgba(255,255,255,.4)' }, gridcolor: 'rgba(255,255,255,.08)', linecolor: 'rgba(255,255,255,.15)' },
+      yaxis: { title: 'Unidades', gridcolor: 'rgba(255,255,255,.08)', linecolor: 'rgba(255,255,255,.15)', tickfont: { color: 'rgba(255,255,255,.4)' } },
       paper_bgcolor: 'transparent',
       plot_bgcolor: 'transparent'
     }, { responsive: true, displayModeBar: false });
@@ -303,293 +306,4 @@ function buildCharts() {
 }
 </script>
 
-<style>
-/* Dashboard Category styles */
-.dashcat-header {
-  margin-bottom: 20px;
-}
-.dashcat-title {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: #1e293b;
-  margin: 0;
-  display: flex;
-  align-items: center;
-}
-.dashcat-title i { color: #3b82f6; }
-.dashcat-subtitle {
-  font-size: 0.875rem;
-  color: #64748b;
-  margin: 4px 0 0 0;
-}
-
-/* Filters */
-.dashcat-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: flex-end;
-  background: #fff;
-  padding: 16px;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-  margin-bottom: 20px;
-}
-.dashcat-filter { display: flex; flex-direction: column; gap: 4px; }
-.dashcat-label { font-size: 0.7rem; text-transform: uppercase; color: #64748b; font-weight: 600; }
-.dashcat-input { min-width: 160px; }
-.dashcat-actions { display: flex; gap: 8px; margin-left: auto; }
-.dashcat-btn-apply { font-size: 0.8rem; }
-.dashcat-btn-clear { font-size: 0.8rem; }
-
-/* KPI Grid - 4 cards */
-.dashcat-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  margin-bottom: 20px;
-}
-@media (max-width: 992px) {
-  .dashcat-kpi-grid { grid-template-columns: repeat(2, 1fr); }
-}
-@media (max-width: 576px) {
-  .dashcat-kpi-grid { grid-template-columns: 1fr; }
-}
-.dashcat-kpi-card {
-  background: #fff;
-  border-radius: 12px;
-  padding: 16px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-}
-.dashcat-kpi-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.1rem;
-}
-.dashcat-kpi-icon-sales { background: #dbeafe; color: #2563eb; }
-.dashcat-kpi-icon-demand { background: #fce7f3; color: #db2777; }
-.dashcat-kpi-icon-cd { background: #d1fae5; color: #059669; }
-.dashcat-kpi-icon-stores { background: #fef3c7; color: #d97706; }
-.dashcat-kpi-body { flex: 1; }
-.dashcat-kpi-label { font-size: 0.7rem; text-transform: uppercase; color: #64748b; font-weight: 600; }
-.dashcat-kpi-value { font-size: 1.5rem; font-weight: 700; color: #1e293b; line-height: 1.2; }
-.dashcat-kpi-sub { font-size: 0.75rem; color: #94a3b8; }
-
-/* Health summary grid */
-.dashcat-health-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin-bottom: 20px;
-}
-@media (max-width: 992px) {
-  .dashcat-health-grid { grid-template-columns: 1fr; }
-}
-.dashcat-health {
-  background: #fff;
-  border-radius: 12px;
-  padding: 16px;
-  border: 1px solid #e2e8f0;
-}
-
-/* Suggested Actions card */
-.dashcat-actions-card {
-  background: #fff;
-  border-radius: 12px;
-  padding: 16px;
-  border: 1px solid #e2e8f0;
-}
-.dashcat-actions-header {
-  margin-bottom: 12px;
-}
-.dashcat-actions-title {
-  font-weight: 600;
-  font-size: 0.9rem;
-  color: #475569;
-}
-.dashcat-actions-title i { color: #f59e0b; }
-.dashcat-actions-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.suggested-action-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  background: #f8fafc;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  transition: border-color 0.15s;
-}
-.suggested-action-item:hover { border-color: #cbd5e1; }
-.suggested-action-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.95rem;
-  flex-shrink: 0;
-}
-.suggested-action-icon-flag { background: #fef3c7; color: #d97706; }
-.suggested-action-icon-alert { background: #dbeafe; color: #2563eb; }
-.suggested-action-icon-balance { background: #d1fae5; color: #059669; }
-.suggested-action-content { flex: 1; min-width: 0; }
-.suggested-action-label { font-size: 0.8rem; font-weight: 600; color: #1e293b; }
-.suggested-action-hint { font-size: 0.7rem; color: #64748b; margin-top: 2px; }
-.suggested-action-btn { flex-shrink: 0; }
-.dashcat-health-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-.dashcat-health-title {
-  font-weight: 600;
-  font-size: 0.9rem;
-  color: #475569;
-}
-.dashcat-health-content {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.dashcat-health-chips { display: flex; gap: 10px; }
-.health-chip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 6px;
-}
-.health-chip-ok { background: #f0fdf4; }
-.health-chip-warn { background: #fefce8; }
-.health-chip-pct { font-size: 0.875rem; font-weight: 600; }
-.health-chip-ok .health-chip-pct { color: #15803d; }
-.health-chip-warn .health-chip-pct { color: #a16207; }
-.health-chip-label { font-size: 0.7rem; text-transform: uppercase; color: #64748b; }
-.dashcat-health-bar-wrap { max-width: 50%; }
-.dashcat-health-bar {
-  height: 6px;
-  background: #f1f5f9;
-  border-radius: 3px;
-  display: flex;
-  overflow: hidden;
-}
-.health-bar-seg { height: 100%; }
-.health-bar-ok { background: #86efac; }
-.health-bar-warn { background: #fde047; }
-.dashcat-health-footer { font-size: 0.7rem; }
-.dashcat-nomovement-action { margin-top: 4px; }
-.dashcat-nomovement-action .btn { font-size: 0.75rem; }
-.health-chip-label i { font-size: 0.65rem; color: #94a3b8; cursor: pointer; margin-left: 2px; }
-
-/* Charts grid */
-.dashcat-charts-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 20px;
-  margin-bottom: 20px;
-}
-@media (max-width: 992px) {
-  .dashcat-charts-grid { grid-template-columns: 1fr; }
-}
-.dashcat-chart-card {
-  background: #fff;
-  border-radius: 12px;
-  padding: 16px;
-  border: 1px solid #e2e8f0;
-}
-.dashcat-chart-title {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #1e293b;
-  margin-bottom: 12px;
-  display: flex;
-  align-items: center;
-}
-.dashcat-chart-title i { color: #64748b; }
-.dashcat-chart-container { height: 280px; }
-.chart-empty {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: #94a3b8;
-  gap: 8px;
-}
-.chart-empty i { font-size: 2rem; opacity: 0.5; }
-.chart-empty span { font-size: 0.875rem; }
-
-/* Accordion */
-.dashcat-accordion .accordion-item {
-  border: 1px solid #e2e8f0;
-  border-radius: 12px !important;
-  overflow: hidden;
-}
-.dashcat-accordion .accordion-button {
-  font-weight: 600;
-  color: #1e293b;
-  background: #f8fafc;
-}
-.dashcat-accordion .accordion-button:not(.collapsed) {
-  background: #fff;
-  color: #3b82f6;
-  box-shadow: none;
-}
-
-/* Table */
-.dashcat-tablewrap {
-  max-height: 400px;
-  overflow-y: auto;
-}
-.dashcat-table thead th {
-  background: #f8fafc;
-  position: sticky;
-  top: 0;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  color: #64748b;
-}
-.dashcat-mono {
-  font-family: 'SF Mono', 'Consolas', monospace;
-  font-size: 0.8rem;
-}
-
-/* Empty state */
-.dashcat-empty {
-  background: #fff;
-  border-radius: 12px;
-  padding: 60px 20px;
-  text-align: center;
-  border: 1px dashed #e2e8f0;
-}
-.dashcat-empty-icon {
-  font-size: 3rem;
-  color: #cbd5e1;
-  margin-bottom: 16px;
-}
-.dashcat-empty-title {
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: #475569;
-  margin-bottom: 8px;
-}
-.dashcat-empty-hint {
-  font-size: 0.875rem;
-  color: #94a3b8;
-}
-</style>
 {% endblock %}

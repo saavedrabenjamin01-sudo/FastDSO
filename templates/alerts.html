@@ -3,11 +3,31 @@
 {% block content %}
 
 <div class="alerts-page">
+
+  <div class="alerts-kpi-grid">
+    <div class="alerts-kpi-card">
+      <div class="alerts-kpi-icon"><i class="bi bi-bell-fill"></i></div>
+      <div><div class="alerts-kpi-value">{{ count_by_severity.HIGH + count_by_severity.MEDIUM + count_by_severity.LOW }}</div><div class="alerts-kpi-label">Total alertas</div></div>
+    </div>
+    <div class="alerts-kpi-card alerts-kpi-high">
+      <div class="alerts-kpi-icon"><i class="bi bi-exclamation-triangle-fill"></i></div>
+      <div><div class="alerts-kpi-value">{{ count_by_severity.HIGH }}</div><div class="alerts-kpi-label">Prioridad Alta</div></div>
+    </div>
+    <div class="alerts-kpi-card alerts-kpi-medium">
+      <div class="alerts-kpi-icon"><i class="bi bi-exclamation-circle-fill"></i></div>
+      <div><div class="alerts-kpi-value">{{ count_by_severity.MEDIUM }}</div><div class="alerts-kpi-label">Prioridad Media</div></div>
+    </div>
+    <div class="alerts-kpi-card alerts-kpi-low">
+      <div class="alerts-kpi-icon"><i class="bi bi-info-circle-fill"></i></div>
+      <div><div class="alerts-kpi-value">{{ count_by_severity.LOW }}</div><div class="alerts-kpi-label">Prioridad Baja</div></div>
+    </div>
+  </div>
+
   <div class="alerts-header-card">
     <div class="alerts-header-top">
       <div class="alerts-header-title">
-        <h2><i class="bi bi-bell me-2"></i>Centro de Alertas</h2>
-        <p>Alertas proactivas basadas en stock y velocidad de venta</p>
+        <h1 class="dash-h1"><i class="bi bi-bell-fill me-2 text-danger"></i>Centro de Alertas</h1>
+        <p class="dash-h1-sub">Alertas proactivas basadas en stock y velocidad de venta</p>
       </div>
       <button type="button" class="btn btn-outline-secondary btn-sm alerts-clear-btn" id="clearFiltersBtn">
         <i class="bi bi-x-lg me-1"></i>Limpiar filtros
@@ -198,19 +218,19 @@
       <nav>
         <ul class="pagination pagination-sm mb-0">
           <li class="page-item {% if page <= 1 %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('alerts_page', severity=selected_severities|join(','), type=selected_types|join(','), store=store_filter, sku=sku_filter, category=category_filter, page=page-1) }}">Ant</a>
+            <a class="page-link" href="{{ url_for('inventory.alerts_page', severity=selected_severities|join(','), type=selected_types|join(','), store=store_filter, sku=sku_filter, category=category_filter, page=page-1) }}">Ant</a>
           </li>
           {% for p in range(1, total_pages + 1) %}
             {% if p <= 3 or p > total_pages - 3 or (p >= page - 1 and p <= page + 1) %}
             <li class="page-item {% if p == page %}active{% endif %}">
-              <a class="page-link" href="{{ url_for('alerts_page', severity=selected_severities|join(','), type=selected_types|join(','), store=store_filter, sku=sku_filter, category=category_filter, page=p) }}">{{ p }}</a>
+              <a class="page-link" href="{{ url_for('inventory.alerts_page', severity=selected_severities|join(','), type=selected_types|join(','), store=store_filter, sku=sku_filter, category=category_filter, page=p) }}">{{ p }}</a>
             </li>
             {% elif p == 4 or p == total_pages - 3 %}
             <li class="page-item disabled"><span class="page-link">...</span></li>
             {% endif %}
           {% endfor %}
           <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('alerts_page', severity=selected_severities|join(','), type=selected_types|join(','), store=store_filter, sku=sku_filter, category=category_filter, page=page+1) }}">Sig</a>
+            <a class="page-link" href="{{ url_for('inventory.alerts_page', severity=selected_severities|join(','), type=selected_types|join(','), store=store_filter, sku=sku_filter, category=category_filter, page=page+1) }}">Sig</a>
           </li>
         </ul>
       </nav>
@@ -219,439 +239,6 @@
   </div>
 </div>
 
-<style>
-.alerts-page {
-  padding: 16px 20px;
-  background: linear-gradient(135deg, #f5f7fb 0%, #e8ecf4 100%);
-  min-height: 100vh;
-}
-
-.alerts-header-card {
-  background: #fff;
-  border-radius: 16px;
-  padding: 20px 24px;
-  margin-bottom: 16px;
-  box-shadow: 0 2px 12px rgba(0,0,0,0.06);
-}
-
-.alerts-header-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 20px;
-}
-
-.alerts-header-title h2 {
-  font-size: 1.35rem;
-  font-weight: 700;
-  color: #1e293b;
-  margin: 0 0 4px 0;
-}
-
-.alerts-header-title p {
-  font-size: 0.82rem;
-  color: #64748b;
-  margin: 0;
-}
-
-.alerts-clear-btn {
-  border-radius: 20px;
-  padding: 6px 14px;
-  font-size: 0.75rem;
-  font-weight: 500;
-}
-
-.alerts-filter-section {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #f1f5f9;
-}
-
-.alerts-filter-group {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.alerts-filter-label {
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.alerts-pills-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.alert-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
-  border-radius: 999px;
-  font-size: 0.8rem;
-  font-weight: 500;
-  border: 2px solid transparent;
-  cursor: pointer;
-  transition: all 0.18s ease;
-  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
-  color: #475569;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-}
-
-.alert-pill:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(0,0,0,0.08);
-}
-
-.alert-pill:focus-visible {
-  outline: 2px solid #3b82f6;
-  outline-offset: 2px;
-}
-
-.alert-pill.is-active {
-  border-color: #3b82f6;
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.25);
-  transform: scale(1.02);
-}
-
-.alert-pill__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.9rem;
-}
-
-.alert-pill__label {
-  font-weight: 500;
-}
-
-.alert-pill__badge {
-  background: rgba(0,0,0,0.08);
-  padding: 2px 8px;
-  border-radius: 10px;
-  font-size: 0.68rem;
-  font-weight: 700;
-  min-width: 24px;
-  text-align: center;
-}
-
-.alert-pill--high {
-  background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
-  color: #dc2626;
-}
-.alert-pill--high .alert-pill__badge {
-  background: rgba(220, 38, 38, 0.15);
-}
-.alert-pill--high.is-active {
-  background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
-  border-color: #ef4444;
-  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.25);
-}
-
-.alert-pill--medium {
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-  color: #d97706;
-}
-.alert-pill--medium .alert-pill__badge {
-  background: rgba(217, 119, 6, 0.15);
-}
-.alert-pill--medium.is-active {
-  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
-  border-color: #f59e0b;
-  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.25);
-}
-
-.alert-pill--low {
-  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
-  color: #0284c7;
-}
-.alert-pill--low .alert-pill__badge {
-  background: rgba(2, 132, 199, 0.15);
-}
-.alert-pill--low.is-active {
-  background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
-  border-color: #0ea5e9;
-  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);
-}
-
-.alert-pill--type {
-  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
-  color: #475569;
-}
-.alert-pill--type .alert-pill__badge {
-  background: rgba(71, 85, 105, 0.12);
-}
-.alert-pill--type.is-active {
-  background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
-  color: #0369a1;
-  border-color: #0ea5e9;
-  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25);
-}
-.alert-pill--type.is-active .alert-pill__badge {
-  background: rgba(3, 105, 161, 0.15);
-}
-
-.alert-pill--stockout {
-  background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
-  color: #b91c1c;
-}
-.alert-pill--stockout .alert-pill__badge {
-  background: rgba(185, 28, 28, 0.12);
-}
-
-.alert-pill--overstock {
-  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-  color: #15803d;
-}
-.alert-pill--overstock .alert-pill__badge {
-  background: rgba(21, 128, 61, 0.12);
-}
-
-.alert-pill--silent {
-  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
-  color: #64748b;
-}
-.alert-pill--silent .alert-pill__badge {
-  background: rgba(100, 116, 139, 0.12);
-}
-
-.alert-pill--broken {
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-  color: #b45309;
-}
-.alert-pill--broken .alert-pill__badge {
-  background: rgba(180, 83, 9, 0.12);
-}
-
-.alerts-results-summary {
-  font-size: 0.82rem;
-  color: #64748b;
-  margin-top: 16px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.alerts-summary-tag {
-  padding: 3px 10px;
-  border-radius: 12px;
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
-.alerts-summary-tag--sev {
-  background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
-  color: #1d4ed8;
-}
-
-.alerts-summary-tag--type {
-  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
-  color: #92400e;
-}
-
-.alerts-summary-tag--all {
-  background: #f1f5f9;
-  color: #475569;
-}
-
-.alerts-summary-plus {
-  color: #94a3b8;
-  font-weight: 500;
-}
-
-.alerts-summary-dash {
-  color: #cbd5e1;
-  margin: 0 4px;
-}
-
-.alerts-panel {
-  background: #fff;
-  border-radius: 16px;
-  box-shadow: 0 2px 12px rgba(0,0,0,0.06);
-  overflow: hidden;
-}
-
-.alerts-table-wrap {
-  overflow-x: auto;
-}
-
-.alerts-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.alerts-table thead th {
-  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
-  padding: 12px 14px;
-  font-size: 0.7rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  color: #64748b;
-  border-bottom: 1px solid #e2e8f0;
-  position: sticky;
-  top: 0;
-}
-
-.alerts-table tbody tr {
-  border-bottom: 1px solid #f1f5f9;
-  transition: background 0.1s ease;
-}
-
-.alerts-table tbody tr:hover {
-  background: #f8fafc;
-}
-
-.alerts-table tbody td {
-  padding: 11px 14px;
-  font-size: 0.8125rem;
-  color: #334155;
-  vertical-align: middle;
-}
-
-.alerts-mono {
-  font-family: 'SF Mono', 'Consolas', monospace;
-  font-size: 0.75rem;
-}
-
-.alerts-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 10px;
-  border-radius: 14px;
-  font-size: 0.65rem;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.alerts-badge-high {
-  background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
-  color: #dc2626;
-}
-
-.alerts-badge-medium {
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-  color: #d97706;
-}
-
-.alerts-badge-low {
-  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
-  color: #0284c7;
-}
-
-.alerts-type-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 8px;
-  border-radius: 6px;
-  font-size: 0.68rem;
-  font-weight: 500;
-}
-
-.alerts-type-stockout {
-  background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
-  color: #dc2626;
-}
-
-.alerts-type-overstock {
-  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-  color: #16a34a;
-}
-
-.alerts-type-silent {
-  background: #f8fafc;
-  color: #64748b;
-}
-
-.alerts-type-broken {
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-  color: #b45309;
-}
-
-.alerts-loc-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 8px;
-  border-radius: 6px;
-  font-size: 0.72rem;
-}
-
-.alerts-loc-cd {
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-  color: #1d4ed8;
-}
-
-.alerts-loc-store {
-  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
-  color: #7c3aed;
-}
-
-.alerts-action {
-  display: inline-flex;
-  padding: 4px 10px;
-  background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
-  border-radius: 6px;
-  font-size: 0.72rem;
-  font-weight: 500;
-  color: #475569;
-}
-
-.alerts-empty {
-  padding: 48px 16px;
-  text-align: center;
-}
-
-.alerts-empty-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.alerts-empty-icon {
-  font-size: 2.5rem;
-  color: #16a34a;
-  margin-bottom: 12px;
-}
-
-.alerts-empty-title {
-  font-size: 1rem;
-  font-weight: 600;
-  color: #1e293b;
-}
-
-.alerts-empty-hint {
-  font-size: 0.85rem;
-  color: #64748b;
-  margin-top: 4px;
-}
-
-.alerts-pagination {
-  padding: 14px 16px;
-  border-top: 1px solid #e2e8f0;
-  display: flex;
-  justify-content: center;
-}
-
-@media (max-width: 768px) {
-  .alerts-pills-row {
-    gap: 8px;
-  }
-  .alert-pill {
-    padding: 8px 12px;
-    font-size: 0.75rem;
-  }
-  .alert-pill__label {
-    display: none;
-  }
-}
-</style>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -675,7 +262,7 @@ document.addEventListener('DOMContentLoaded', function() {
       params.set('category', selectedCategory);
     }
     params.set('page', '1');
-    window.location.href = '{{ url_for("alerts_page") }}?' + params.toString();
+    window.location.href = '{{ url_for("inventory.alerts_page") }}?' + params.toString();
   }
   
   if (categoryFilter) {
@@ -712,7 +299,7 @@ document.addEventListener('DOMContentLoaded', function() {
   
   if (clearBtn) {
     clearBtn.addEventListener('click', function() {
-      window.location.href = '{{ url_for("alerts_page") }}';
+      window.location.href = '{{ url_for("inventory.alerts_page") }}';
     });
   }
 });

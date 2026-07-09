@@ -2,12 +2,12 @@
 {% block content %}
 
 <div class="runs-wrap">
-  <div class="runs-header">
-    <div class="runs-header-text">
-      <h1 class="runs-title">Centro de Corridas</h1>
-      <p class="runs-subtitle">Historial de simulaciones, distribuciones y forecasts</p>
+  <header class="dash-header" style="margin-bottom: var(--space-5);">
+    <div class="dash-header-title">
+      <h1 class="dash-h1"><i class="bi bi-clock-history me-2 text-primary"></i>Centro de Corridas</h1>
+      <p class="dash-h1-sub">Historial de simulaciones, distribuciones y forecasts</p>
     </div>
-  </div>
+  </header>
 
   <div class="runs-kpi-row">
     <div class="runs-kpi">
@@ -74,7 +74,7 @@
               <td>{{ r.predictions_count or '-' }}</td>
               <td class="text-muted small" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;">{{ r.submit_note or '-' }}</td>
               <td class="text-center">
-                <form method="post" action="{{ url_for('approve_and_send', run_id=r.run_id) }}" style="display:inline;">
+                <form method="post" action="{{ url_for('distribution.approve_and_send', run_id=r.run_id) }}" style="display:inline;">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button type="submit" class="btn btn-xs btn-success" title="Aprobar y enviar a FastPlanner"><i class="bi bi-check-circle"></i> Aprobar</button>
                 </form>
@@ -90,21 +90,21 @@
   {% endif %}
 
   <div class="runs-filters-card">
-    <form method="get" action="{{ url_for('runs') }}" class="runs-filters">
+    <form method="get" action="{{ url_for('distribution.runs') }}" class="runs-filters">
       <div class="runs-filter-chips">
-        <a href="{{ url_for('runs', search=search, per_page=per_page) }}" 
+        <a href="{{ url_for('distribution.runs', search=search, per_page=per_page) }}" 
            class="runs-chip {% if not run_type_filter %}runs-chip-active{% endif %}">
           Todos
         </a>
-        <a href="{{ url_for('runs', run_type='sales_upload', search=search, per_page=per_page) }}" 
+        <a href="{{ url_for('distribution.runs', run_type='sales_upload', search=search, per_page=per_page) }}" 
            class="runs-chip runs-chip-cyan {% if run_type_filter == 'sales_upload' %}runs-chip-active{% endif %}">
           Ventas
         </a>
-        <a href="{{ url_for('runs', run_type='distribution', search=search, per_page=per_page) }}" 
+        <a href="{{ url_for('distribution.runs', run_type='distribution', search=search, per_page=per_page) }}" 
            class="runs-chip runs-chip-blue {% if run_type_filter == 'distribution' %}runs-chip-active{% endif %}">
           Distribución
         </a>
-        <a href="{{ url_for('runs', run_type='forecast_v2', search=search, per_page=per_page) }}" 
+        <a href="{{ url_for('distribution.runs', run_type='forecast_v2', search=search, per_page=per_page) }}" 
            class="runs-chip runs-chip-green {% if run_type_filter == 'forecast_v2' %}runs-chip-active{% endif %}">
           Forecast V2
         </a>
@@ -121,7 +121,7 @@
           <i class="bi bi-search"></i>
         </button>
         {% if search %}
-        <a href="{{ url_for('runs', run_type=run_type_filter, per_page=per_page) }}" class="btn btn-sm runs-btn-clear">
+        <a href="{{ url_for('distribution.runs', run_type=run_type_filter, per_page=per_page) }}" class="btn btn-sm runs-btn-clear">
           <i class="bi bi-x-lg"></i>
         </a>
         {% endif %}
@@ -191,7 +191,7 @@
               <td class="runs-muted">{{ r.categoria or '-' }}</td>
               <td>
                 <div class="runs-actions">
-                  <a href="{{ url_for('view_run', run_id=r.run_id) }}" class="runs-action-btn" title="Ver detalles">
+                  <a href="{{ url_for('distribution.view_run', run_id=r.run_id) }}" class="runs-action-btn" title="Ver detalles">
                     <i class="bi bi-eye"></i>
                   </a>
                   {% if r.run_type in ['distribution', 'forecast_v2'] %}
@@ -200,7 +200,7 @@
                   </span>
                   {% endif %}
                   {% if r.run_type == 'distribution' %}
-                    <a href="{{ url_for('dashboard', run_id=r.run_id) }}" class="runs-action-btn" title="Ver en Dashboard">
+                    <a href="{{ url_for('dashboard.dashboard', run_id=r.run_id) }}" class="runs-action-btn" title="Ver en Dashboard">
                       <i class="bi bi-graph-up"></i>
                     </a>
                     {% if can_submit and r.status in ['DRAFT', 'completed'] %}
@@ -209,7 +209,7 @@
                     </button>
                     {% endif %}
                     {% if current_user.role in ['Admin', 'Management'] and not r.is_active %}
-                    <form method="post" action="{{ url_for('activate_run', run_id=r.run_id) }}" style="display:inline;">
+                    <form method="post" action="{{ url_for('distribution.activate_run', run_id=r.run_id) }}" style="display:inline;">
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <button type="submit" class="runs-action-btn runs-action-btn-success" title="Activar corrida">
                         <i class="bi bi-check-circle"></i>
@@ -225,7 +225,7 @@
                     <ul class="dropdown-menu dropdown-menu-end">
                       {% for status in ['DRAFT', 'SIMULATED', 'APPROVED', 'EXECUTED', 'ARCHIVED'] %}
                       <li>
-                        <form method="post" action="{{ url_for('change_run_status', run_id=r.run_id) }}">
+                        <form method="post" action="{{ url_for('distribution.change_run_status', run_id=r.run_id) }}">
                           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                           <input type="hidden" name="status" value="{{ status }}">
                           <button type="submit" class="dropdown-item {% if r.status == status %}active{% endif %}">{{ status }}</button>
@@ -248,7 +248,7 @@
                   <div class="runs-empty-hint">
                     {% if search or run_type_filter %}
                     No se encontraron corridas con los filtros actuales.
-                    <a href="{{ url_for('runs') }}">Ver todas</a>
+                    <a href="{{ url_for('distribution.runs') }}">Ver todas</a>
                     {% else %}
                     Carga datos de ventas para crear tu primera corrida.
                     {% endif %}
@@ -272,19 +272,19 @@
         </select>
       </div>
       <nav class="runs-pagination-nav">
-        <a href="{{ url_for('runs', page=pagination.prev_num or 1, per_page=per_page, search=search, run_type=run_type_filter) }}" 
+        <a href="{{ url_for('distribution.runs', page=pagination.prev_num or 1, per_page=per_page, search=search, run_type=run_type_filter) }}" 
            class="runs-page-btn {% if not pagination.has_prev %}disabled{% endif %}">
           <i class="bi bi-chevron-left"></i>
         </a>
         {% for p in pagination.iter_pages() %}
           {% if p %}
-            <a href="{{ url_for('runs', page=p, per_page=per_page, search=search, run_type=run_type_filter) }}" 
+            <a href="{{ url_for('distribution.runs', page=p, per_page=per_page, search=search, run_type=run_type_filter) }}" 
                class="runs-page-btn {% if p == pagination.page %}active{% endif %}">{{ p }}</a>
           {% else %}
             <span class="runs-page-ellipsis">...</span>
           {% endif %}
         {% endfor %}
-        <a href="{{ url_for('runs', page=pagination.next_num or pagination.pages, per_page=per_page, search=search, run_type=run_type_filter) }}" 
+        <a href="{{ url_for('distribution.runs', page=pagination.next_num or pagination.pages, per_page=per_page, search=search, run_type=run_type_filter) }}" 
            class="runs-page-btn {% if not pagination.has_next %}disabled{% endif %}">
           <i class="bi bi-chevron-right"></i>
         </a>
@@ -303,7 +303,7 @@
         <h5 class="modal-title"><i class="bi bi-send"></i> Enviar para Autorización</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
-      <form method="post" action="{{ url_for('submit_for_approval', run_id=r.run_id) }}">
+      <form method="post" action="{{ url_for('distribution.submit_for_approval', run_id=r.run_id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
           <p class="mb-3">Corrida: <strong>{{ r.folio or r.run_id[:8] }}</strong></p>
@@ -340,7 +340,7 @@
         <h5 class="modal-title"><i class="bi bi-x-circle"></i> Rechazar Corrida</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
-      <form method="post" action="{{ url_for('reject_run', run_id=r.run_id) }}">
+      <form method="post" action="{{ url_for('distribution.reject_run', run_id=r.run_id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
           <p class="mb-3">Corrida: <strong>{{ r.folio or r.run_id[:8] }}</strong></p>
@@ -368,7 +368,7 @@
         <h5 class="modal-title" id="approvalModalLabel"><i class="bi bi-send-check"></i> Enviar a Autorización</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
-      <form id="approvalForm" method="post" action="{{ url_for('submit_for_approval', run_id=approval_modal_data.run_id) }}">
+      <form id="approvalForm" method="post" action="{{ url_for('distribution.submit_for_approval', run_id=approval_modal_data.run_id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
           <div class="approval-summary-card mb-4">
@@ -494,99 +494,5 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 });
 </script>
-
-<style>
-.approval-summary-card {
-  background: #f8f9fa;
-  border-radius: 12px;
-  padding: 1rem;
-  border: 1px solid #e9ecef;
-}
-.approval-summary-header {
-  font-weight: 600;
-  font-size: 1rem;
-  color: #495057;
-  margin-bottom: 0.75rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.approval-folio {
-  margin-left: auto;
-  background: #0d6efd;
-  color: white;
-  padding: 0.2rem 0.6rem;
-  border-radius: 6px;
-  font-size: 0.85rem;
-}
-.approval-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-.approval-kpi {
-  text-align: center;
-  background: white;
-  padding: 0.75rem;
-  border-radius: 8px;
-  border: 1px solid #dee2e6;
-}
-.approval-kpi-value {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: #0d6efd;
-}
-.approval-kpi-value.approval-kpi-cat {
-  font-size: 0.9rem;
-  color: #6c757d;
-}
-.approval-kpi-label {
-  font-size: 0.75rem;
-  color: #6c757d;
-  text-transform: uppercase;
-}
-.approval-top-skus {
-  background: white;
-  border-radius: 8px;
-  padding: 0.75rem;
-  border: 1px solid #dee2e6;
-}
-.approval-top-title {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #495057;
-  margin-bottom: 0.5rem;
-}
-.urgency-selector {
-  display: flex;
-  gap: 0.75rem;
-}
-.urgency-option {
-  flex: 1;
-  cursor: pointer;
-}
-.urgency-option input {
-  display: none;
-}
-.urgency-label {
-  display: block;
-  text-align: center;
-  padding: 0.75rem;
-  border-radius: 8px;
-  border: 2px solid #dee2e6;
-  transition: all 0.2s;
-}
-.urgency-low .urgency-label { border-color: #198754; color: #198754; }
-.urgency-medium .urgency-label { border-color: #fd7e14; color: #fd7e14; }
-.urgency-urgent .urgency-label { border-color: #dc3545; color: #dc3545; }
-.urgency-option input:checked + .urgency-label {
-  color: white;
-  transform: scale(1.02);
-}
-.urgency-low input:checked + .urgency-label { background: #198754; }
-.urgency-medium input:checked + .urgency-label { background: #fd7e14; }
-.urgency-urgent input:checked + .urgency-label { background: #dc3545; }
-</style>
 
 {% endblock %}

@@ -126,9 +126,9 @@
             </td>
             <td class="text-center text-nowrap">
               <div class="btn-group btn-group-sm">
-                <a href="{{ url_for('purchase_forecast_v2') }}?sku={{ r.sku }}" class="btn btn-outline-primary btn-sm" title="Forecast" onclick="event.stopPropagation();"><i class="bi bi-graph-up"></i></a>
-                <a href="{{ url_for('slow_stock') }}?sku_search={{ r.sku }}" class="btn btn-outline-secondary btn-sm" title="Slow Stock" onclick="event.stopPropagation();"><i class="bi bi-clock-history"></i></a>
-                <a href="{{ url_for('rebalancing') }}?sku={{ r.sku }}" class="btn btn-outline-info btn-sm" title="Rebalanceo" onclick="event.stopPropagation();"><i class="bi bi-arrow-left-right"></i></a>
+                <a href="{{ url_for('forecast.purchase_forecast_v2') }}?sku={{ r.sku }}" class="btn btn-outline-primary btn-sm" title="Forecast" onclick="event.stopPropagation();"><i class="bi bi-graph-up"></i></a>
+                <a href="{{ url_for('inventory.slow_stock') }}?sku_search={{ r.sku }}" class="btn btn-outline-secondary btn-sm" title="Slow Stock" onclick="event.stopPropagation();"><i class="bi bi-clock-history"></i></a>
+                <a href="{{ url_for('rebalancing.rebalancing') }}?sku={{ r.sku }}" class="btn btn-outline-info btn-sm" title="Rebalanceo" onclick="event.stopPropagation();"><i class="bi bi-arrow-left-right"></i></a>
               </div>
             </td>
           </tr>
@@ -373,12 +373,5 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 });
 </script>
-
-<style>
-.sq-sku-code { font-size:.82rem; padding:2px 6px; background:#f0f0f5; border-radius:4px; color:#333; }
-.sq-row:hover { background:#f8f9ff !important; }
-.sq-store-zero { background:#fff5f5 !important; }
-.sq-store-zero td { color:#999; }
-</style>
 
 {% endblock %}

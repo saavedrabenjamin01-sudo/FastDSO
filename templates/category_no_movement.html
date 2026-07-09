@@ -35,7 +35,7 @@
       <a href="{{ url_for('dashboard.category_no_movement_export', category=category, window_days=window_days, store=store_name) }}" class="btn btn-success btn-sm">
         <i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel
       </a>
-      <a href="{{ url_for('slow_stock', flagged=1, category=category) }}" class="btn btn-outline-warning btn-sm ms-2">
+      <a href="{{ url_for('inventory.slow_stock', flagged=1, category=category) }}" class="btn btn-outline-warning btn-sm ms-2">
         <i class="bi bi-eye me-1"></i>Ver en Stock Lento
       </a>
       <button type="button" class="btn btn-danger btn-sm ms-2" data-bs-toggle="modal" data-bs-target="#sendAllModal">
@@ -46,7 +46,7 @@
 
   {% if items|length > 0 %}
   <div class="nomovement-bulk-actions mb-3">
-    <form id="bulk-flag-form" method="POST" action="{{ url_for('flag_slow_stock_bulk') }}" class="d-inline">
+    <form id="bulk-flag-form" method="POST" action="{{ url_for('inventory.flag_slow_stock_bulk') }}" class="d-inline">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="product_ids" id="bulk-product-ids" value="">
       <input type="hidden" name="return_url" value="{{ url_for('dashboard.category_no_movement', category=category, window_days=window_days, store=store_name, page=page) }}">
@@ -152,7 +152,7 @@
                 <a href="{{ url_for('uploads.stock_query') }}?sku={{ item.sku }}" class="btn btn-outline-secondary" title="Ver en Stock Query">
                   <i class="bi bi-search"></i>
                 </a>
-                <a href="{{ url_for('alerts_page') }}?sku={{ item.sku }}" class="btn btn-outline-primary" title="Ver Alertas">
+                <a href="{{ url_for('inventory.alerts_page') }}?sku={{ item.sku }}" class="btn btn-outline-primary" title="Ver Alertas">
                   <i class="bi bi-bell"></i>
                 </a>
               </div>
@@ -245,191 +245,6 @@
   </div>
 </div>
 
-<style>
-.nomovement-header {
-  margin-bottom: 20px;
-}
-.nomovement-title-group {
-  display: flex;
-  align-items: center;
-}
-.nomovement-title {
-  font-size: 1.4rem;
-  font-weight: 700;
-  color: #1e293b;
-  margin: 0;
-  display: flex;
-  align-items: center;
-}
-.nomovement-title i { color: #f59e0b; }
-.nomovement-subtitle {
-  font-size: 0.85rem;
-  color: #64748b;
-  margin: 4px 0 0 0;
-}
-
-.nomovement-filters-bar {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-.nomovement-chip {
-  background: #f1f5f9;
-  color: #475569;
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 0.8rem;
-  font-weight: 500;
-}
-.nomovement-chip i { color: #94a3b8; }
-
-.nomovement-kpi-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.nomovement-kpi {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 16px 20px;
-}
-.nomovement-kpi-icon {
-  width: 48px;
-  height: 48px;
-  background: #fef3c7;
-  color: #d97706;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.3rem;
-}
-.nomovement-kpi-value {
-  font-size: 1.75rem;
-  font-weight: 700;
-  color: #1e293b;
-  line-height: 1;
-}
-.nomovement-kpi-label {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  color: #64748b;
-  font-weight: 600;
-}
-
-.nomovement-bulk-actions {
-  display: flex;
-  align-items: center;
-}
-.nomovement-selection-info {
-  font-size: 0.8rem;
-  color: #64748b;
-}
-
-.nomovement-card {
-  background: #fff;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-  overflow: hidden;
-}
-.nomovement-table thead th {
-  background: #f8fafc;
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  color: #64748b;
-  font-weight: 600;
-  padding: 10px 12px;
-  border-bottom: 1px solid #e2e8f0;
-}
-.nomovement-table tbody td {
-  padding: 10px 12px;
-  font-size: 0.85rem;
-  vertical-align: middle;
-}
-.nomovement-mono {
-  font-family: 'SF Mono', 'Consolas', monospace;
-  font-size: 0.8rem;
-}
-
-.nomovement-pagination {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px 16px;
-  border-top: 1px solid #e2e8f0;
-  background: #f8fafc;
-}
-.nomovement-page-info {
-  font-size: 0.75rem;
-  color: #64748b;
-}
-
-.nomovement-empty {
-  background: #fff;
-  border-radius: 12px;
-  padding: 60px 20px;
-  text-align: center;
-  border: 1px dashed #e2e8f0;
-}
-.nomovement-empty-icon {
-  font-size: 3rem;
-  color: #10b981;
-  margin-bottom: 16px;
-}
-.nomovement-empty-title {
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: #475569;
-  margin-bottom: 8px;
-}
-.nomovement-empty-hint {
-  font-size: 0.875rem;
-  color: #94a3b8;
-}
-
-.table-warning {
-  background-color: #fefce8 !important;
-}
-
-/* Suggestion pills */
-.suggestion-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-size: 0.7rem;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: help;
-}
-.suggestion-redistrib {
-  background: #dbeafe;
-  color: #1d4ed8;
-}
-.suggestion-liquidate {
-  background: #fce7f3;
-  color: #be185d;
-}
-.suggestion-flag {
-  background: #fef3c7;
-  color: #b45309;
-}
-
-/* Action buttons group */
-.nomovement-table .btn-group-sm .btn {
-  padding: 0.2rem 0.4rem;
-  font-size: 0.75rem;
-}
-</style>
-
 <script>
 document.addEventListener('DOMContentLoaded', function() {
   // Initialize Bootstrap tooltips
@@ -490,9 +305,9 @@ document.addEventListener('DOMContentLoaded', function() {
       actionProductId.value = productId;
       
       if (action === 'flag') {
-        actionForm.action = "{{ url_for('flag_slow_stock') }}";
+        actionForm.action = "{{ url_for('inventory.flag_slow_stock') }}";
       } else {
-        actionForm.action = "{{ url_for('unflag_slow_stock') }}";
+        actionForm.action = "{{ url_for('inventory.unflag_slow_stock') }}";
       }
       
       actionForm.submit();

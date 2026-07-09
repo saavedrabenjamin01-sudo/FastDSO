@@ -102,10 +102,10 @@
               </div>
               {% endif %}
               <div class="col-12">
-                <div class="p-2 rounded-2 border" style="background:#f5f3ff;border-color:#c4b5fd !important;">
+                <div class="p-2 rounded-2 border upload-exhaust-callout">
                   <div class="form-check mb-0">
                     <input class="form-check-input" type="checkbox" id="exhaust_cd_stock" name="exhaust_cd_stock" value="1">
-                    <label class="form-check-label fw-semibold" for="exhaust_cd_stock" style="font-size:.8rem;color:#5b21b6;">
+                    <label class="form-check-label fw-semibold" for="exhaust_cd_stock" style="font-size:.8rem;">
                       <i class="bi bi-box-arrow-in-down me-1"></i>No dejar saldos en CD
                     </label>
                   </div>
@@ -157,8 +157,8 @@
                   <span id="selectedStoreCount" class="fw-semibold text-primary">0</span> seleccionadas
                 </span>
               </div>
-              <div class="border rounded p-2" id="storeListBox"
-                   style="max-height:230px;overflow-y:auto;background:#fafbfc;border-radius:8px !important;">
+              <div class="border rounded p-2 upload-store-listbox" id="storeListBox"
+                   style="max-height:230px;overflow-y:auto;border-radius:8px !important;">
                 {% for s in all_stores %}
                 <div class="form-check store-item" data-store-name="{{ s.name|lower }}" style="font-size:.8rem;padding-left:1.6rem;">
                   <input class="form-check-input store-cb" type="checkbox" name="included_stores" value="{{ s.id }}"

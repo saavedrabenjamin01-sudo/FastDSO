@@ -65,10 +65,12 @@
 
 {% block content %}
 <div class="health-wrap">
-  <div class="health-header">
-    <h1 class="health-title">Índice de Salud de Tiendas</h1>
-    <p class="health-subtitle">Diagnóstico integral por tienda para priorizar acciones de gestión</p>
-  </div>
+  <header class="dash-header" style="margin-bottom: var(--space-5);">
+    <div class="dash-header-title">
+      <h1 class="dash-h1"><i class="bi bi-heart-pulse-fill me-2 text-danger"></i>Salud de Tiendas</h1>
+      <p class="dash-h1-sub">Diagnóstico integral por tienda · Índice 0–100 con Fill Rate, Break Rate y más</p>
+    </div>
+  </header>
 
   <div class="health-filter-bar">
     <div class="health-filter-group">
@@ -99,7 +101,7 @@
       </select>
     </div>
     {% if category_filter or store_filter %}
-    <a href="{{ url_for('store_health') }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-x-circle me-1"></i>Limpiar filtros</a>
+    <a href="{{ url_for('inventory.store_health') }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-x-circle me-1"></i>Limpiar filtros</a>
     {% endif %}
   </div>
 
@@ -212,7 +214,7 @@
       <i class="bi bi-sliders me-2"></i>Ponderación de Métricas
     </div>
     <div class="health-card-body">
-      <form method="GET" action="{{ url_for('store_health') }}" id="weightsForm">
+      <form method="GET" action="{{ url_for('inventory.store_health') }}" id="weightsForm">
         <input type="hidden" name="scope" value="{{ sku_scope }}" />
         <div class="health-weights-grid">
           <div class="health-weight-field">
@@ -248,10 +250,10 @@
           <button type="submit" class="btn btn-sm health-btn-primary">
             <i class="bi bi-arrow-clockwise me-1"></i>Recalcular
           </button>
-          <a href="{{ url_for('store_health') }}" class="btn btn-sm health-btn-secondary">
+          <a href="{{ url_for('inventory.store_health') }}" class="btn btn-sm health-btn-secondary">
             <i class="bi bi-arrow-counterclockwise me-1"></i>Restablecer
           </a>
-          <a href="{{ url_for('export_store_health', scope=sku_scope) }}" class="btn btn-sm health-btn-export">
+          <a href="{{ url_for('inventory.export_store_health', scope=sku_scope) }}" class="btn btn-sm health-btn-export">
             <i class="bi bi-download me-1"></i>Exportar Excel
           </a>
         </div>
@@ -338,7 +340,7 @@
                         {% endfor %}
                       </tbody>
                     </table>
-                    {% if store.break_count > 5 %}<div class="drilldown-more"><a href="{{ url_for('alerts_page') }}?store={{ store.store_id }}&type=BREAKAGE">Ver todos</a></div>{% endif %}
+                    {% if store.break_count > 5 %}<div class="drilldown-more"><a href="{{ url_for('inventory.alerts_page') }}?store={{ store.store_id }}&type=BREAKAGE">Ver todos</a></div>{% endif %}
                   </div>
                   {% endif %}
                   {% if store.overstock_skus %}
@@ -352,7 +354,7 @@
                         {% endfor %}
                       </tbody>
                     </table>
-                    {% if store.overstock_count > 5 %}<div class="drilldown-more"><a href="{{ url_for('rebalancing') }}?from_store={{ store.store_id }}">Ver todos</a></div>{% endif %}
+                    {% if store.overstock_count > 5 %}<div class="drilldown-more"><a href="{{ url_for('rebalancing.rebalancing') }}?from_store={{ store.store_id }}">Ver todos</a></div>{% endif %}
                   </div>
                   {% endif %}
                   {% if store.no_movement_skus %}
@@ -366,7 +368,7 @@
                         {% endfor %}
                       </tbody>
                     </table>
-                    {% if store.no_movement_count > 5 %}<div class="drilldown-more"><a href="{{ url_for('slow_stock') }}?store={{ store.store_id }}">Ver todos</a></div>{% endif %}
+                    {% if store.no_movement_count > 5 %}<div class="drilldown-more"><a href="{{ url_for('inventory.slow_stock') }}?store={{ store.store_id }}">Ver todos</a></div>{% endif %}
                   </div>
                   {% endif %}
                 </div>
