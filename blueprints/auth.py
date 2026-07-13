@@ -20,7 +20,7 @@ from werkzeug.security import check_password_hash
 from extensions import db, login_manager
 from models import (
     DistributionRecord, Prediction, Run,
-    ROLES, ROLE_PERMISSIONS, PERMISSION_MODULES,
+    ROLES, PERMISSION_MODULES,
     StockCD, StockSnapshot,
     User,
 )
@@ -54,7 +54,6 @@ def inject_globals():
     return {
         'date':               date,
         'ROLES':              ROLES,
-        'ROLE_PERMISSIONS':   ROLE_PERMISSIONS,
         'PERMISSION_MODULES': PERMISSION_MODULES,
         'can':                can,
     }

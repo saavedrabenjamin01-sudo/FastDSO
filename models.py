@@ -90,6 +90,55 @@ PERMISSION_MODULES = {
     'Administración':   ['admin:users', 'admin:reset', 'audit:view', 'users:manage', 'roles:manage'],
 }
 
+# Etiquetas humanas por código de permiso, para que la UI de roles no muestre
+# códigos crudos (ej. "wms:replen_execute") sin explicación. `seed_rbac()`
+# usa `description` para poblar/actualizar Permission.description.
+PERMISSION_LABELS = {
+    'dashboard:view':        {'label': 'Ver dashboard', 'description': 'Acceso al Dashboard principal de KPIs'},
+    'sales:upload':          {'label': 'Cargar ventas', 'description': 'Puede subir archivos de ventas (capa granular, Generador de distribución)'},
+    'sales_macro:upload':    {'label': 'Cargar ventas macro', 'description': 'Puede subir archivos de ventas semanales agregadas (capa macro)'},
+    'stock_store:upload':    {'label': 'Cargar stock tiendas', 'description': 'Puede subir archivos de stock de tiendas'},
+    'stock_cd:upload':       {'label': 'Cargar stock CD', 'description': 'Puede subir archivos de stock del Centro de Distribución'},
+    'stock:upload':          {'label': 'Cargar stock', 'description': 'Puede subir archivos de stock (uso general)'},
+    'stock:query':           {'label': 'Consultar stock', 'description': 'Acceso a la consulta detallada de inventario por producto y tienda'},
+    'stock:export':          {'label': 'Exportar stock', 'description': 'Puede exportar consultas de stock a Excel'},
+    'distribution:generate': {'label': 'Generar distribución', 'description': 'Puede ejecutar el motor de distribución para generar sugerencias'},
+    'distribution:export':   {'label': 'Exportar distribución', 'description': 'Puede exportar corridas de distribución a Excel'},
+    'distribution:manual':   {'label': 'Distribución manual', 'description': 'Puede cargar un plan de distribución propio desde archivo'},
+    'distribution:edit':     {'label': 'Editar distribución', 'description': 'Puede ajustar manualmente las cantidades sugeridas en una corrida'},
+    'forecast_v2:view':      {'label': 'Ver forecast', 'description': 'Acceso al módulo de Forecast de Compra'},
+    'forecast_v2:run':       {'label': 'Ejecutar forecast', 'description': 'Puede correr el forecast de compra (individual, masivo o por categoría)'},
+    'runs:view':             {'label': 'Ver corridas', 'description': 'Acceso al Centro de Corridas (historial y comparación)'},
+    'runs:submit':           {'label': 'Enviar corridas a aprobación', 'description': 'Puede enviar una corrida en borrador a aprobación'},
+    'runs:approve':          {'label': 'Aprobar corridas', 'description': 'Puede aprobar o rechazar una corrida de distribución pendiente'},
+    'rebalancing:view':      {'label': 'Ver rebalanceo', 'description': 'Acceso al módulo de Redistribución tienda-a-tienda'},
+    'rebalancing:run':       {'label': 'Ejecutar rebalanceo', 'description': 'Puede generar sugerencias de redistribución tienda-a-tienda'},
+    'slow_stock:view':       {'label': 'Ver stock lento', 'description': 'Acceso al módulo de Stock Lento'},
+    'slow_stock:run':        {'label': 'Ejecutar stock lento', 'description': 'Puede generar sugerencias de redistribución de stock sin movimiento'},
+    'store_health:view':     {'label': 'Ver salud de tiendas', 'description': 'Acceso al Índice de Salud de Tiendas'},
+    'alerts:view':           {'label': 'Ver alertas', 'description': 'Acceso al módulo de Alertas (quiebres, sobrestock, SKUs sin movimiento)'},
+    'planner:view':          {'label': 'Ver FastPlanner', 'description': 'Acceso de solo lectura al Kanban de FastPlanner'},
+    'planner:operate':       {'label': 'Operar FastPlanner', 'description': 'Puede mover planes entre etapas del Kanban (en progreso, empacado, despachado)'},
+    'planner:manage':        {'label': 'Gestionar FastPlanner', 'description': 'Acceso completo de gestión al Kanban de FastPlanner'},
+    'planner:approve':       {'label': 'Aprobar planes FastPlanner', 'description': 'Puede aprobar planes de distribución en FastPlanner'},
+    'planner:assign_picker': {'label': 'Asignar pickers', 'description': 'Puede asignar operadores a olas de picking en FastPlanner'},
+    'wms:view':              {'label': 'Ver WMS', 'description': 'Acceso de solo lectura al inventario por ubicación del WMS'},
+    'wms:moves':             {'label': 'Movimientos de WMS', 'description': 'Puede registrar movimientos manuales de inventario entre ubicaciones'},
+    'wms:pick':              {'label': 'Hacer picking', 'description': 'Puede ejecutar picking móvil de olas asignadas'},
+    'wms:kpis':              {'label': 'Ver KPIs de WMS', 'description': 'Acceso al panel de indicadores del WMS'},
+    'wms:count_manage':      {'label': 'Gestionar conteos cíclicos', 'description': 'Puede crear y revisar conteos cíclicos en el WMS'},
+    'wms:count_execute':     {'label': 'Ejecutar conteos cíclicos', 'description': 'Puede registrar el conteo físico de un conteo cíclico asignado'},
+    'wms:replen_manage':     {'label': 'Gestionar reposición interna', 'description': 'Puede crear y administrar corridas de reposición interna'},
+    'wms:replen_execute':    {'label': 'Ejecutar reposición interna', 'description': 'Puede confirmar tareas de reposición interna BULK→PICK asignadas'},
+    'wms:receive_manage':    {'label': 'Gestionar recepción', 'description': 'Puede gestionar la recepción de mercadería en el WMS'},
+    'wms:pack_manage':       {'label': 'Gestionar packing', 'description': 'Puede gestionar el proceso de empaque (Packing) del WMS'},
+    'admin:users':           {'label': 'Gestionar usuarios', 'description': 'Crear, editar rol y activar/desactivar usuarios del sistema'},
+    'admin:reset':           {'label': 'Reset de datos', 'description': 'Puede resetear/eliminar predicciones y datos cargados desde Administración'},
+    'audit:view':            {'label': 'Ver auditoría', 'description': 'Acceso al registro de auditoría (Audit Trail) de acciones del sistema'},
+    'users:manage':          {'label': 'Gestionar usuarios (reservado)', 'description': 'No usado actualmente por ninguna ruta — reservado para uso futuro'},
+    'roles:manage':          {'label': 'Gestionar perfiles y permisos', 'description': 'Puede crear perfiles y configurar qué permisos tiene cada uno'},
+}
+
 
 # ---------------------------------------------------------------------------
 # Constantes de dominio expuestas junto a sus modelos

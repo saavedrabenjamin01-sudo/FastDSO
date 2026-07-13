@@ -59,6 +59,9 @@
           <button type="submit" class="btn btn-sm btn-primary w-100">
             <i class="bi bi-plus"></i> Crear perfil
           </button>
+          <p class="text-muted mt-2 mb-0" style="font-size:.72rem;">
+            El perfil se crea sin ningún permiso — se configuran después de crearlo.
+          </p>
         </form>
       </div>
     </div>
@@ -143,15 +146,20 @@
                   </span>
                 </div>
                 {% for perm in module_perms %}
-                <div class="form-check mb-1">
+                {% set label_info = permission_labels.get(perm.code, {}) %}
+                <div class="form-check mb-2">
                   <input class="form-check-input perm-checkbox" type="checkbox"
                          name="permissions" value="{{ perm.code }}"
                          id="perm_{{ perm.id }}"
                          {% if perm.code in role_perm_codes %}checked{% endif %}>
                   <label class="form-check-label" for="perm_{{ perm.id }}"
-                         style="font-size:.82rem; cursor:pointer;">
-                    {{ perm.code }}
+                         style="font-size:.82rem; cursor:pointer;"
+                         title="{{ label_info.get('description', '') }}">
+                    {{ label_info.get('label', perm.code) }}
                   </label>
+                  <div class="text-muted" style="font-size:.68rem; margin-left:1.5rem;">
+                    {{ perm.code }}
+                  </div>
                 </div>
                 {% endfor %}
               </div>

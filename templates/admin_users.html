@@ -41,7 +41,7 @@
                       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                       <select name="role" class="form-select form-select-sm d-inline-block w-auto" onchange="this.form.submit()" {% if user.username == 'admin' and current_user.username != 'admin' %}disabled{% endif %}>
                         {% for role in roles %}
-                        <option value="{{ role }}" {% if user.role == role %}selected{% endif %}>{{ role }}</option>
+                        <option value="{{ role.name }}" {% if user.role_id == role.id %}selected{% endif %}>{{ role.name }}</option>
                         {% endfor %}
                       </select>
                       <input type="hidden" name="is_active" value="{{ 'on' if user.is_active else '' }}">
@@ -83,7 +83,7 @@
                         <div class="modal-body">
                           <div class="mb-3">
                             <label class="form-label">Nueva contraseña</label>
-                            <input type="password" name="new_password" class="form-control" required minlength="4">
+                            <input type="password" name="new_password" class="form-control" required minlength="8">
                           </div>
                         </div>
                         <div class="modal-footer">
@@ -116,13 +116,13 @@
             </div>
             <div class="mb-3">
               <label class="form-label">Contraseña</label>
-              <input type="password" name="password" class="form-control" required minlength="4">
+              <input type="password" name="password" class="form-control" required minlength="8">
             </div>
             <div class="mb-3">
-              <label class="form-label">Rol</label>
+              <label class="form-label">Perfil</label>
               <select name="role" class="form-select">
                 {% for role in roles %}
-                <option value="{{ role }}">{{ role }}</option>
+                <option value="{{ role.name }}">{{ role.name }}</option>
                 {% endfor %}
               </select>
             </div>
@@ -139,42 +139,16 @@
           <h5 class="mb-0"><i class="bi bi-shield-lock me-2"></i>Gestión de Perfiles</h5>
         </div>
         <div class="card-body">
-          <p class="text-muted small mb-3">Configura qué permisos tiene cada perfil de usuario en el sistema.</p>
+          <p class="text-muted small mb-3">
+            Los permisos de cada perfil se ven y configuran en un solo lugar: la página de Perfiles.
+            Ahí se refleja siempre el estado real y actual de cada perfil.
+          </p>
           <a href="{{ url_for('admin.admin_roles') }}" class="btn btn-primary w-100">
             <i class="bi bi-shield-lock me-1"></i>Administrar perfiles y permisos
           </a>
         </div>
       </div>
       {% endif %}
-
-      <div class="card mt-4">
-        <div class="card-header">
-          <h5 class="mb-0"><i class="bi bi-shield-check me-2"></i>Permisos por Rol</h5>
-        </div>
-        <div class="card-body">
-          <div class="accordion" id="rolesAccordion">
-            {% for role_name, permissions in ROLE_PERMISSIONS.items() %}
-            <div class="accordion-item">
-              <h2 class="accordion-header">
-                <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" data-bs-target="#collapse{{ loop.index }}">
-                  <strong>{{ role_name }}</strong>
-                  <span class="badge bg-secondary ms-2">{{ permissions|length }}</span>
-                </button>
-              </h2>
-              <div id="collapse{{ loop.index }}" class="accordion-collapse collapse" data-bs-parent="#rolesAccordion">
-                <div class="accordion-body py-2">
-                  <ul class="list-unstyled mb-0 small">
-                    {% for perm in permissions %}
-                    <li><i class="bi bi-check-circle-fill text-success me-1"></i>{{ perm }}</li>
-                    {% endfor %}
-                  </ul>
-                </div>
-              </div>
-            </div>
-            {% endfor %}
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 

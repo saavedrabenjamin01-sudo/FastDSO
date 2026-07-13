@@ -38,7 +38,7 @@ from models import (
     Product, ProductHold,
     RebalanceSuggestion,
     Role, RolePermission,
-    ROLES, PERMISSION_MODULES,
+    PERMISSION_MODULES, PERMISSION_LABELS,
     SalesWeeklyAgg,
     SkuLifecycle, SkuStoreLifecycle,
     SlowStockSuggestion,
@@ -96,7 +96,8 @@ def _get_macro_sales_stats():
 @require_permission('admin:users')
 def admin_users():
     users = User.query.order_by(User.username.asc()).all()
-    return render_template('admin_users.html', users=users, roles=ROLES)
+    roles = Role.query.filter_by(is_active=True).order_by(Role.name).all()
+    return render_template('admin_users.html', users=users, roles=roles)
 
 
 @bp.route('/users/create', methods=['POST'])
@@ -110,23 +111,23 @@ def admin_create_user():
     if not username or not password:
         flash('Usuario y contraseña son requeridos.', 'danger')
         return redirect(url_for('admin.admin_users'))
-    if role not in ROLES:
-        flash('Rol inválido.', 'danger')
+    role_obj = Role.query.filter_by(name=role, is_active=True).first()
+    if not role_obj:
+        flash('Perfil inválido.', 'danger')
         return redirect(url_for('admin.admin_users'))
     if User.query.filter_by(username=username).first():
         flash(f'El usuario "{username}" ya existe.', 'danger')
         return redirect(url_for('admin.admin_users'))
 
-    role_obj = Role.query.filter_by(name=role).first()
     db.session.add(User(
         username=username,
         password_hash=generate_password_hash(password),
         role=role,
-        role_id=role_obj.id if role_obj else None,
+        role_id=role_obj.id,
         is_active=True,
     ))
     db.session.commit()
-    flash(f'Usuario "{username}" creado con rol {role}.', 'success')
+    flash(f'Usuario "{username}" creado con perfil {role}.', 'success')
     return redirect(url_for('admin.admin_users'))
 
 
@@ -144,10 +145,11 @@ def admin_update_user(user_id):
     role      = request.form.get('role')
     is_active = request.form.get('is_active') == 'on'
 
-    if role and role in ROLES:
-        user.role    = role
-        role_obj     = Role.query.filter_by(name=role).first()
-        user.role_id = role_obj.id if role_obj else None
+    if role:
+        role_obj = Role.query.filter_by(name=role, is_active=True).first()
+        if role_obj:
+            user.role    = role
+            user.role_id = role_obj.id
     if user.username != 'admin':
         user.is_active = is_active
 
@@ -190,7 +192,8 @@ def admin_roles():
     all_perms = Permission.query.order_by(Permission.module, Permission.code).all()
     return render_template('admin_roles.html', roles=roles,
                            all_perms=all_perms,
-                           permission_modules=PERMISSION_MODULES)
+                           permission_modules=PERMISSION_MODULES,
+                           permission_labels=PERMISSION_LABELS)
 
 
 @bp.route('/roles/create', methods=['POST'])
@@ -229,6 +232,7 @@ def admin_role_edit(role_id):
         all_perms=all_perms,
         role_perm_codes=role_perm_codes,
         permission_modules=PERMISSION_MODULES,
+        permission_labels=PERMISSION_LABELS,
         role_users=users,
     )
 

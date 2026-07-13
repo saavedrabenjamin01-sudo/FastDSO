@@ -1,0 +1,26 @@
+# SQLite dev DB — producción usa Supabase Postgres (SQLALCHEMY_DATABASE_URI)
+app.db
+*.db
+
+# Entorno virtual / cachés locales
+.venv/
+__pycache__/
+*.pyc
+
+# Artefactos de desarrollo/diseño no relacionados con el runtime
+.git/
+.claude/
+.stitch/
+site/
+design_handoff_liquid_glass_redesign/
+FastDSO*.zip
+rebal_traces/
+
+# Secretos y config local
+.env
+.env.local
+.vercel
+supabase/.temp/
+
+# Tests (no se necesitan en el deploy)
+tests/

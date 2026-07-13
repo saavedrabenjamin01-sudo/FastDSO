@@ -172,7 +172,7 @@ def handle_exception(e):
 # ------------------ Modelos (extraídos a models.py — Fase 2) ------------------
 from models import (
     # RBAC config
-    ROLES, ROLE_PERMISSIONS, PERMISSION_MODULES,
+    ROLES, ROLE_PERMISSIONS, PERMISSION_MODULES, PERMISSION_LABELS,
     # Domain constants
     RUN_WORKFLOW_STATUSES, PLAN_STATUSES, PLAN_URGENCIES, PLANNER_WMS_EVENT_TYPES,
     INVENTORY_EVENT_TYPES,
@@ -6647,11 +6647,30 @@ def seed_rbac():
         for codes in ROLE_PERMISSIONS.values():
             all_codes.update(codes)
 
+        # code -> nombre de bucket de PERMISSION_MODULES (ej. "wms:pick" -> "WMS"),
+        # para que Permission.module coincida con lo que la UI de roles agrupa.
+        code_to_module_bucket = {
+            code: bucket_name
+            for bucket_name, codes in PERMISSION_MODULES.items()
+            for code in codes
+        }
+
         for code in sorted(all_codes):
             if not Permission.query.filter_by(code=code).first():
-                module = code.split(':')[0] if ':' in code else code
-                perm = Permission(code=code, module=module, description=code)
+                module = code_to_module_bucket.get(code) or (code.split(':')[0] if ':' in code else code)
+                description = PERMISSION_LABELS.get(code, {}).get('description', code)
+                perm = Permission(code=code, module=module, description=description)
                 db.session.add(perm)
+
+        # Backfill: permisos ya existentes cuya description nunca se personalizó
+        # (quedó igual al code, del seed original antes de tener labels humanos).
+        for perm in Permission.query.filter(Permission.description == Permission.code).all():
+            label_info = PERMISSION_LABELS.get(perm.code)
+            if label_info:
+                perm.description = label_info['description']
+            bucket = code_to_module_bucket.get(perm.code)
+            if bucket:
+                perm.module = bucket
         db.session.flush()
 
         for role_name in ROLES:
