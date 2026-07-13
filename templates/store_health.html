@@ -35,16 +35,22 @@
 <span class="health-badge health-badge-green">Saludable</span>
 {% elif status == 'WARNING' %}
 <span class="health-badge health-badge-yellow">Atención</span>
+{% elif status == 'NO_DATA' %}
+<span class="health-badge health-badge-gray">Sin datos</span>
 {% else %}
 <span class="health-badge health-badge-red">Crítico</span>
 {% endif %}
 {% endmacro %}
 
 {% macro score_bar(score) %}
+{% if score is none %}
+<span class="text-muted small">Sin datos</span>
+{% else %}
 <div class="health-score-bar">
   <div class="health-score-fill {% if score >= 70 %}fill-green{% elif score >= 45 %}fill-yellow{% else %}fill-red{% endif %}" style="width: {{ score }}%"></div>
   <span class="health-score-value">{{ score }}</span>
 </div>
+{% endif %}
 {% endmacro %}
 
 {% macro mini_bar(value, max_val, color_class) %}
@@ -415,17 +421,19 @@
     <div class="health-legend-content">
       <div class="health-formula">
         <strong>Puntaje = </strong>
-        <span class="formula-term">100</span> −
-        <span class="formula-term formula-danger">45 × Tasa Quiebre</span> −
-        <span class="formula-term formula-warning">25 × (1 − Fill Rate)</span> −
-        <span class="formula-term formula-info">20 × Tasa Sobrestock</span> −
-        <span class="formula-term formula-muted">10 × Tasa Sin Mov.</span>
+        <span class="formula-term formula-warning">Fill Rate × Peso Fill</span> +
+        <span class="formula-term formula-danger">(100 − Tasa Quiebre) × Peso Quiebre</span> +
+        <span class="formula-term formula-info">(100 − Tasa Sobrestock) × Peso Sobrestock</span> +
+        <span class="formula-term formula-muted">Velocidad × Peso Velocidad</span>
+        <span class="formula-term">, dividido por la suma de pesos</span>
       </div>
       <div class="health-metrics-desc">
         <div><strong>Fill Rate (demanda):</strong> % de demanda cubierta según stock vs cobertura objetivo</div>
         <div><strong>Tasa Quiebre:</strong> % de demanda perdida por SKUs sin stock</div>
         <div><strong>Tasa Sobrestock:</strong> % de demanda en SKUs con WoC > {{ default_weights.MAX_WOC }}</div>
-        <div><strong>Tasa Sin Mov.:</strong> % de stock en unidades sin demanda reciente</div>
+        <div><strong>Velocidad:</strong> ventas semanales promedio de la tienda, normalizada contra la tienda con mayor venta</div>
+        <div><strong>Tasa Sin Mov.:</strong> % de stock en unidades sin demanda reciente (usada para sugerencias, no afecta el puntaje)</div>
+        <div class="mt-1"><em>Los pesos son ajustables arriba; deben sumar 100% (se normalizan automáticamente si no suman exacto).</em></div>
       </div>
       <div class="health-thresholds mt-2">
         <span class="health-threshold health-threshold-green"><i class="bi bi-check-circle me-1"></i>Saludable ≥ 70</span>

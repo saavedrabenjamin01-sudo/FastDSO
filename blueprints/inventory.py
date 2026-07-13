@@ -1476,10 +1476,26 @@ def compute_store_health_index(weights=None, sku_scope='core', category_filter=N
 
         redist_skus = len(redistribution_count.get(sid, set()))
 
-        health_score = 100 - 45 * (break_rate / 100) - 25 * (1 - fill_rate / 100) - 20 * (overstock_rate / 100) - 10 * (no_movement_rate / 100)
+        w_fill = weights.get('FILL_RATE', 0.30)
+        w_stockout = weights.get('STOCKOUT_RATE', 0.30)
+        w_overstock = weights.get('OVERSTOCK_RATE', 0.20)
+        w_velocity = weights.get('SALES_VELOCITY', 0.20)
+        weights_sum = w_fill + w_stockout + w_overstock + w_velocity or 1.0
+
+        health_score = (
+            w_fill * fill_rate
+            + w_stockout * (100 - break_rate)
+            + w_overstock * (100 - overstock_rate)
+            + w_velocity * velocity_score
+        ) / weights_sum
         health_score = max(0, min(100, round(health_score, 1)))
 
-        if health_score >= 70:
+        no_history = (total_demand == 0 and total_stock_value == 0)
+        if no_history:
+            status = 'NO_DATA'
+            health_score = None
+            fill_rate = 0
+        elif health_score >= 70:
             status = 'HEALTHY'
         elif health_score >= 45:
             status = 'WARNING'
@@ -1556,15 +1572,18 @@ def compute_store_health_index(weights=None, sku_scope='core', category_filter=N
             'no_movement_count': len(no_movement_skus)
         })
 
-    store_results.sort(key=lambda x: x['health_score'], reverse=True)
+    store_results.sort(key=lambda x: (-1 if x['health_score'] is None else x['health_score']), reverse=True)
+
+    scored_stores = [s for s in store_results if s['health_score'] is not None]
+    no_data_count = len(store_results) - len(scored_stores)
 
     healthy_count = sum(1 for s in store_results if s['status'] == 'HEALTHY')
     warning_count = sum(1 for s in store_results if s['status'] == 'WARNING')
     critical_count = sum(1 for s in store_results if s['status'] == 'CRITICAL')
-    avg_score = round(sum(s['health_score'] for s in store_results) / len(store_results), 1) if store_results else 0
+    avg_score = round(sum(s['health_score'] for s in scored_stores) / len(scored_stores), 1) if scored_stores else 0
 
-    avg_fill = round(sum(s['fill_rate'] for s in store_results) / len(store_results), 1) if store_results else 0
-    avg_break = round(sum(s['break_rate'] for s in store_results) / len(store_results), 1) if store_results else 0
+    avg_fill = round(sum(s['fill_rate'] for s in scored_stores) / len(scored_stores), 1) if scored_stores else 0
+    avg_break = round(sum(s['break_rate'] for s in scored_stores) / len(scored_stores), 1) if scored_stores else 0
 
     return {
         'stores': store_results,
@@ -1573,9 +1592,10 @@ def compute_store_health_index(weights=None, sku_scope='core', category_filter=N
             'healthy_count': healthy_count,
             'warning_count': warning_count,
             'critical_count': critical_count,
-            'healthy_pct': round(healthy_count / len(store_results) * 100, 1) if store_results else 0,
-            'warning_pct': round(warning_count / len(store_results) * 100, 1) if store_results else 0,
-            'critical_pct': round(critical_count / len(store_results) * 100, 1) if store_results else 0,
+            'no_data_count': no_data_count,
+            'healthy_pct': round(healthy_count / len(scored_stores) * 100, 1) if scored_stores else 0,
+            'warning_pct': round(warning_count / len(scored_stores) * 100, 1) if scored_stores else 0,
+            'critical_pct': round(critical_count / len(scored_stores) * 100, 1) if scored_stores else 0,
             'avg_score': avg_score,
             'avg_fill_rate': avg_fill,
             'avg_break_rate': avg_break,
@@ -2210,7 +2230,7 @@ def store_health():
     elif sort_by == 'stockout':
         stores_data.sort(key=lambda x: x['stockout_rate'], reverse=(sort_order == 'desc'))
     else:
-        stores_data.sort(key=lambda x: x['health_score'], reverse=(sort_order == 'desc'))
+        stores_data.sort(key=lambda x: (-1 if x['health_score'] is None else x['health_score']), reverse=(sort_order == 'desc'))
 
     page = request.args.get('page', 1, type=int)
     pag = paginate_list(stores_data, page, 10)
@@ -2428,14 +2448,8 @@ def purchase_projection():
         .all()
     )
 
-    # Stock CD — usar la fecha más reciente cargada, no date.today()
-    latest_cd_date = db.session.query(func.max(StockCD.as_of_date)).scalar()
-    cd_rows = (
-        db.session.query(StockCD.product_id, StockCD.quantity)
-        .filter(StockCD.as_of_date == latest_cd_date)
-        .all()
-    ) if latest_cd_date else []
-    cd_map = {pid: qty for pid, qty in cd_rows}
+    # Stock CD operacional (ledger: snapshot + InventoryEvent)
+    cd_map = get_cd_operational_stock_bulk(product_ids=[pid for pid, *_ in preds])
 
     # Cálculo:
     # necesidad = max(demanda * (lead_time + 1) * (1 + safety) - stock_cd, 0)
@@ -2497,12 +2511,7 @@ def export_purchase_projection():
     )
 
     latest_cd_date = db.session.query(func.max(StockCD.as_of_date)).scalar()
-    cd_rows = (
-        db.session.query(StockCD.product_id, StockCD.quantity)
-        .filter(StockCD.as_of_date == latest_cd_date)
-        .all()
-    ) if latest_cd_date else []
-    cd_map = {pid: qty for pid, qty in cd_rows}
+    cd_map = get_cd_operational_stock_bulk(product_ids=[pid for pid, *_ in preds])
 
     rows = []
     for pid, sku, name, demand in preds:

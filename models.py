@@ -517,6 +517,7 @@ class RebalanceRun(db.Model):
     created_by_user_id   = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
     params_json          = db.Column(db.Text, nullable=True)
     is_simulation        = db.Column(db.Boolean, default=False, nullable=False)
+    trace_json           = db.Column(db.Text, nullable=True)
 
     user = db.relationship('User', backref='rebalance_runs')
 

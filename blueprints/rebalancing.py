@@ -19,7 +19,6 @@ import io
 import json
 import logging
 import math
-import os
 import uuid
 from collections import defaultdict
 from datetime import date, datetime, timedelta
@@ -43,9 +42,11 @@ from utils import (
     get_store_operational_stock_bulk,
     has_active_simulation,
     log_audit,
+    normalize_sku,
     require_permission,
     store_simulation_results,
 )
+from blueprints.inventory import SLOW_STOCK_PARAMS
 
 logger = logging.getLogger(__name__)
 alerts_logger = logging.getLogger('alerts_layer')
@@ -58,6 +59,14 @@ bp = Blueprint('rebalancing', __name__)
 
 REBALANCING_MAX_ROWS = 2000
 REBALANCING_MAX_UNITS_PER_SKU_PER_DEST = 20
+
+# Umbrales WOC compartidos con el módulo de Stock Lento (blueprints.inventory.SLOW_STOCK_PARAMS)
+# para evitar que ambos motores diverjan silenciosamente.
+REBAL_WOC_MIN = SLOW_STOCK_PARAMS['MIN_WOC']
+REBAL_WOC_TARGET = SLOW_STOCK_PARAMS['TARGET_RECEIVER_WOC']
+REBAL_WOC_MAX = SLOW_STOCK_PARAMS['MAX_WOC']
+REBAL_DONOR_FLOOR = SLOW_STOCK_PARAMS['DONOR_FLOOR']
+REBAL_MIN_TRANSFER_QTY = SLOW_STOCK_PARAMS['MIN_TRANSFER_QTY']
 
 
 # ---------------------------------------------------------------------------
@@ -120,19 +129,20 @@ def fetch_category_skus(category, top_n=None, weeks_window=4):
 
 def compute_rebalancing_suggestions(
     weeks_window=4,
-    target_woc_min=1.5,
-    target_woc_target=2.5,
-    target_woc_max=6.0,
+    target_woc_min=REBAL_WOC_MIN,
+    target_woc_target=REBAL_WOC_TARGET,
+    target_woc_max=REBAL_WOC_MAX,
     retain_woc=4.0,
-    stock_floor=1,
-    min_transfer_qty=2,
+    stock_floor=REBAL_DONOR_FLOOR,
+    min_transfer_qty=REBAL_MIN_TRANSFER_QTY,
     store_filter=None,
     scope='sku',
     destination='one',
     category=None,
     top_n=None,
     product_ids_filter=None,
-    include_held=False
+    include_held=False,
+    cooldown_days=14
 ):
     """
     Calcula sugerencias de redistribución tienda-a-tienda con trazabilidad completa.
@@ -143,9 +153,7 @@ def compute_rebalancing_suggestions(
     - excluded: lista de {product_id, sku, name, category, reason_code, detail} para SKUs filtrados
     - scope_stats: {total_scope, suggested, no_need, excluded, truncated_by_top_n}
     """
-    # Lazy import: get_redistribution_candidates still lives in app.py
-    # (will move to blueprints.inventory when that blueprint is created)
-    from app import get_redistribution_candidates  # noqa: PLC0415
+    from blueprints.inventory import get_redistribution_candidates
 
     no_need = []
     excluded = []
@@ -598,6 +606,46 @@ def compute_rebalancing_suggestions(
 
     suggestions = [s for s in suggestions if s['qty'] > 0]
 
+    # Cooldown anti ping-pong: suprimir sugerencias que reviertan una transferencia
+    # reciente (mismo SKU, par de tiendas invertido) dentro de la ventana configurada.
+    if cooldown_days and cooldown_days > 0 and suggestions:
+        cooldown_cutoff = datetime.utcnow() - timedelta(days=cooldown_days)
+        recent_transfers = (
+            db.session.query(
+                RebalanceSuggestion.product_id,
+                RebalanceSuggestion.from_store_id,
+                RebalanceSuggestion.to_store_id
+            )
+            .join(RebalanceRun, RebalanceSuggestion.run_id == RebalanceRun.run_id)
+            .filter(
+                RebalanceRun.is_simulation.is_(False),
+                RebalanceRun.created_at >= cooldown_cutoff
+            )
+            .distinct()
+            .all()
+        )
+        recent_pairs = {(pid_r, from_r, to_r) for pid_r, from_r, to_r in recent_transfers}
+
+        kept_suggestions = []
+        for s in suggestions:
+            reversal_key = (s['product_id'], s['to_store_id'], s['from_store_id'])
+            if reversal_key in recent_pairs:
+                excluded.append({
+                    'product_id': s['product_id'],
+                    'sku': s['sku'],
+                    'name': s['name'],
+                    'category': s.get('category'),
+                    'reason_code': 'PING_PONG_COOLDOWN',
+                    'detail': (
+                        f"Reversión de transferencia reciente {s['to_store']} → {s['from_store']} "
+                        f"(cooldown {cooldown_days} días)"
+                    ),
+                    'stock_donors': 0, 'stock_receivers': 0, 'has_sales': True
+                })
+            else:
+                kept_suggestions.append(s)
+        suggestions = kept_suggestions
+
     for s in suggestions:
         da_key = (s['from_store_id'], s['product_id'])
         agg_total = sum(x['qty'] for x in suggestions if (x['from_store_id'], x['product_id']) == da_key)
@@ -634,7 +682,7 @@ def compute_rebalancing_suggestions(
 
     scope_stats = {
         'total_scope': len(scope_product_ids) + len(truncated_pids),
-        'suggested': len(suggested_pids),
+        'suggested': len({s['product_id'] for s in suggestions}),
         'no_need': len(no_need),
         'excluded': len(excluded),
         'truncated_by_top_n': len(truncated_pids)
@@ -670,15 +718,16 @@ def rebalancing():
     stores = Store.query.order_by(Store.name.asc()).all()
 
     # Support SKU prefill from query param (for forecast broken stock CTA)
-    prefill_sku = request.args.get('sku', '').strip()
+    prefill_sku = normalize_sku(request.args.get('sku', '').strip())
 
     weeks_window = 4
-    target_woc_min = 1.5
-    target_woc_target = 2.5
-    target_woc_max = 6.0
+    target_woc_min = REBAL_WOC_MIN
+    target_woc_target = REBAL_WOC_TARGET
+    target_woc_max = REBAL_WOC_MAX
     retain_woc = 4.0
-    stock_floor = 1
-    min_transfer_qty = 2
+    stock_floor = REBAL_DONOR_FLOOR
+    min_transfer_qty = REBAL_MIN_TRANSFER_QTY
+    cooldown_days = 14
     store_filter = ''
 
     suggestions = []
@@ -695,29 +744,34 @@ def rebalancing():
         except Exception:
             weeks_window = 4
         try:
-            target_woc_min = float(request.form.get('target_woc_min', 1.5))
+            target_woc_min = float(request.form.get('target_woc_min', REBAL_WOC_MIN))
         except Exception:
-            target_woc_min = 1.5
+            target_woc_min = REBAL_WOC_MIN
         try:
-            target_woc_target = float(request.form.get('target_woc_target', 2.5))
+            target_woc_target = float(request.form.get('target_woc_target', REBAL_WOC_TARGET))
         except Exception:
-            target_woc_target = 2.5
+            target_woc_target = REBAL_WOC_TARGET
         try:
-            target_woc_max = float(request.form.get('target_woc_max', 6.0))
+            target_woc_max = float(request.form.get('target_woc_max', REBAL_WOC_MAX))
         except Exception:
-            target_woc_max = 6.0
+            target_woc_max = REBAL_WOC_MAX
         try:
             retain_woc = float(request.form.get('retain_woc', 4.0))
         except Exception:
             retain_woc = 4.0
         try:
-            stock_floor = int(request.form.get('stock_floor', 1))
+            stock_floor = int(request.form.get('stock_floor', REBAL_DONOR_FLOOR))
         except Exception:
-            stock_floor = 1
+            stock_floor = REBAL_DONOR_FLOOR
         try:
-            min_transfer_qty = int(request.form.get('min_transfer_qty', 2))
+            min_transfer_qty = int(request.form.get('min_transfer_qty', REBAL_MIN_TRANSFER_QTY))
         except Exception:
-            min_transfer_qty = 2
+            min_transfer_qty = REBAL_MIN_TRANSFER_QTY
+        try:
+            cooldown_days = int(request.form.get('cooldown_days', 14))
+        except Exception:
+            cooldown_days = 14
+        cooldown_days = max(cooldown_days, 0)
 
         store_filter = request.form.get('store_filter', '').strip()
         simulate = request.form.get('simulate') == '1'
@@ -761,7 +815,8 @@ def rebalancing():
             destination=destination,
             category=category,
             top_n=top_n,
-            include_held=include_held
+            include_held=include_held,
+            cooldown_days=cooldown_days
         )
         suggestions = result['suggestions']
         rebal_no_need = result['no_need']
@@ -777,6 +832,7 @@ def rebalancing():
             'retain_woc': retain_woc,
             'stock_floor': stock_floor,
             'min_transfer_qty': min_transfer_qty,
+            'cooldown_days': cooldown_days,
             'store_filter': store_filter or None,
             'scope': scope,
             'destination': destination,
@@ -829,13 +885,10 @@ def rebalancing():
             'no_need_truncated': len(rebal_no_need) > MAX_TRACE_ITEMS,
             'excluded_truncated': len(rebal_excluded) > MAX_TRACE_ITEMS
         }
-        trace_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'rebal_traces')
-        os.makedirs(trace_dir, exist_ok=True)
-        trace_path = os.path.join(trace_dir, f'{run_id}.json')
-        with open(trace_path, 'w') as f:
-            json.dump(trace_data, f)
+        rebalance_run.trace_json = json.dumps(trace_data)
+        db.session.commit()
         logger.info(
-            f"[REBAL TRACE] Wrote trace file: {trace_path} "
+            f"[REBAL TRACE] Guardado trace en rebalance_run.trace_json "
             f"(no_need={len(rebal_no_need)}, excluded={len(rebal_excluded)})"
         )
 
@@ -873,12 +926,13 @@ def rebalancing():
             }
             params = run_info['params']
             weeks_window = params.get('weeks_window', 4)
-            target_woc_min = params.get('target_woc_min', 1.5)
-            target_woc_target = params.get('target_woc_target', 2.5)
-            target_woc_max = params.get('target_woc_max', 6.0)
+            target_woc_min = params.get('target_woc_min', REBAL_WOC_MIN)
+            target_woc_target = params.get('target_woc_target', REBAL_WOC_TARGET)
+            target_woc_max = params.get('target_woc_max', REBAL_WOC_MAX)
             retain_woc = params.get('retain_woc', 4.0)
-            stock_floor = params.get('stock_floor', 1)
-            min_transfer_qty = params.get('min_transfer_qty', 2)
+            stock_floor = params.get('stock_floor', REBAL_DONOR_FLOOR)
+            min_transfer_qty = params.get('min_transfer_qty', REBAL_MIN_TRANSFER_QTY)
+            cooldown_days = params.get('cooldown_days', 14)
             store_filter = params.get('store_filter', '') or ''
 
             db_suggestions = RebalanceSuggestion.query.filter_by(run_id=target_run.run_id).all()
@@ -953,25 +1007,21 @@ def rebalancing():
     rebal_no_need = []
     rebal_excluded = []
     rebal_scope_stats = None
-    if run_info:
-        trace_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'rebal_traces')
-        trace_path = os.path.join(trace_dir, f"{run_info['run_id']}.json")
-        if os.path.exists(trace_path):
-            try:
-                with open(trace_path, 'r') as f:
-                    trace_data = json.load(f)
-                rebal_no_need = trace_data.get('no_need', [])
-                rebal_excluded = trace_data.get('excluded', [])
-                rebal_scope_stats = trace_data.get('scope_stats', None)
-                if rebal_scope_stats:
-                    rebal_scope_stats['no_need_truncated'] = trace_data.get('no_need_truncated', False)
-                    rebal_scope_stats['excluded_truncated'] = trace_data.get('excluded_truncated', False)
-                logger.info(
-                    f"[REBAL TRACE] Loaded trace file for run {run_info['run_id']}: "
-                    f"no_need={len(rebal_no_need)}, excluded={len(rebal_excluded)}"
-                )
-            except Exception as e:
-                logger.error(f"[REBAL TRACE] Failed to load trace file {trace_path}: {e}")
+    if run_info and target_run and target_run.trace_json:
+        try:
+            trace_data = json.loads(target_run.trace_json)
+            rebal_no_need = trace_data.get('no_need', [])
+            rebal_excluded = trace_data.get('excluded', [])
+            rebal_scope_stats = trace_data.get('scope_stats', None)
+            if rebal_scope_stats:
+                rebal_scope_stats['no_need_truncated'] = trace_data.get('no_need_truncated', False)
+                rebal_scope_stats['excluded_truncated'] = trace_data.get('excluded_truncated', False)
+            logger.info(
+                f"[REBAL TRACE] Loaded trace from rebalance_run.trace_json for run {run_info['run_id']}: "
+                f"no_need={len(rebal_no_need)}, excluded={len(rebal_excluded)}"
+            )
+        except Exception as e:
+            logger.error(f"[REBAL TRACE] Failed to parse trace_json for run {run_info['run_id']}: {e}")
 
     return render_template(
         'rebalancing.html',
@@ -997,6 +1047,7 @@ def rebalancing():
             'retain_woc': retain_woc,
             'stock_floor': stock_floor,
             'min_transfer_qty': min_transfer_qty,
+            'cooldown_days': cooldown_days,
             'store_filter': store_filter,
             'scope': run_info.get('params', {}).get('scope', 'sku') if run_info else 'sku',
             'destination': run_info.get('params', {}).get('destination', 'one') if run_info else 'one',
@@ -1150,20 +1201,21 @@ def manual_transfer_validate():
     if not sku_qty_list:
         return jsonify({'error': 'No se encontraron SKUs válidos en el archivo o texto'}), 400
 
-    latest_date = db.session.query(db.func.max(StockSnapshot.as_of_date)).scalar()
-
-    donor_stock = {}
-    if latest_date:
-        stock_rows = StockSnapshot.query.filter(
-            StockSnapshot.store_id == from_store_id,
-            StockSnapshot.as_of_date == latest_date
+    donor_operational = get_store_operational_stock_bulk(store_ids=[from_store_id])
+    product_by_id = {
+        p.id: p for p in Product.query.filter(
+            Product.id.in_([pid for (_sid, pid) in donor_operational.keys()])
         ).all()
-        for ss in stock_rows:
-            if ss.product:
-                donor_stock[ss.product.sku] = ss.quantity
+    }
+    donor_stock = {
+        product_by_id[pid].sku: qty
+        for (_sid, pid), qty in donor_operational.items()
+        if pid in product_by_id
+    }
 
     results = []
     for sku, qty in sku_qty_list:
+        sku = normalize_sku(sku)
         product = Product.query.filter_by(sku=sku).first()
 
         if not product:
@@ -1471,12 +1523,12 @@ def manual_transfer_calculate():
     from_store_id = request.form.get('from_store_id', type=int)
 
     weeks_window = request.form.get('weeks_window', 4, type=int)
-    woc_min = request.form.get('woc_min', 1.5, type=float)
-    woc_target = request.form.get('woc_target', 2.5, type=float)
-    woc_max = request.form.get('woc_max', 6.0, type=float)
+    woc_min = request.form.get('woc_min', REBAL_WOC_MIN, type=float)
+    woc_target = request.form.get('woc_target', REBAL_WOC_TARGET, type=float)
+    woc_max = request.form.get('woc_max', REBAL_WOC_MAX, type=float)
     retain_woc = request.form.get('retain_woc', 4.0, type=float)
-    stock_floor = request.form.get('stock_floor', 1, type=int)
-    min_transfer_qty = request.form.get('min_transfer_qty', 2, type=int)
+    stock_floor = request.form.get('stock_floor', REBAL_DONOR_FLOOR, type=int)
+    min_transfer_qty = request.form.get('min_transfer_qty', REBAL_MIN_TRANSFER_QTY, type=int)
 
     override_qty = request.form.get('override_qty') == '1'
 
@@ -1558,7 +1610,8 @@ def manual_transfer_calculate():
         if not sku_list:
             return jsonify({'error': 'No se encontraron SKUs válidos'}), 400
 
-    sku_list = list(dict.fromkeys(sku_list))
+    sku_list = list(dict.fromkeys(normalize_sku(s) for s in sku_list))
+    sku_qty_override = {normalize_sku(k): v for k, v in sku_qty_override.items()}
 
     if len(sku_list) > REBALANCING_MAX_ROWS:
         return jsonify({
@@ -1569,28 +1622,16 @@ def manual_transfer_calculate():
     window_start = today - timedelta(days=weeks_window * 7)
     window_start = window_start - timedelta(days=window_start.weekday())
 
-    latest_stock_date = db.session.query(db.func.max(StockSnapshot.as_of_date)).scalar()
-    if not latest_stock_date:
-        return jsonify({'error': 'No hay datos de stock disponibles'}), 400
-
     products_by_sku = {p.sku: p for p in Product.query.filter(Product.sku.in_(sku_list)).all()}
     product_ids = [p.id for p in products_by_sku.values()]
 
-    stock_map = {}
-    stock_q = (
-        db.session.query(
-            StockSnapshot.product_id,
-            StockSnapshot.store_id,
-            StockSnapshot.quantity
-        )
-        .filter(
-            StockSnapshot.as_of_date == latest_stock_date,
-            StockSnapshot.product_id.in_(product_ids)
-        )
-        .all()
-    )
-    for pid, sid, qty in stock_q:
-        stock_map[(pid, sid)] = qty
+    if not product_ids:
+        return jsonify({'error': 'No hay datos de stock disponibles'}), 400
+
+    stock_map = {
+        (pid, sid): qty
+        for (sid, pid), qty in get_store_operational_stock_bulk(product_ids=product_ids).items()
+    }
 
     sales_q = (
         db.session.query(

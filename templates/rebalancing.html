@@ -83,6 +83,10 @@
             <label class="rebal-label">Transf. mín</label>
             <input type="number" id="paramMinTransfer" class="form-control form-control-sm" value="{{ params.min_transfer_qty }}">
           </div>
+          <div class="rebal-field" title="Evita sugerir revertir una transferencia reciente entre el mismo par de tiendas para el mismo SKU">
+            <label class="rebal-label">Cooldown (días)</label>
+            <input type="number" id="paramCooldownDays" class="form-control form-control-sm" value="{{ params.cooldown_days|default(14) }}" min="0">
+          </div>
         </div>
       </div>
 
@@ -101,6 +105,7 @@
           <input type="hidden" name="retain_woc" id="autoRetainWoc">
           <input type="hidden" name="stock_floor" id="autoStockFloor">
           <input type="hidden" name="min_transfer_qty" id="autoMinTransfer">
+          <input type="hidden" name="cooldown_days" id="autoCooldownDays">
 
           <div class="rebal-scope-row mb-3">
             <div class="rebal-field me-4">
@@ -654,6 +659,8 @@
                 <span class="badge bg-warning text-dark">ZERO_DEMAND</span>
                 {% elif item.reason_code == 'MAX_ROWS_LIMIT' %}
                 <span class="badge bg-danger">MAX_ROWS_LIMIT</span>
+                {% elif item.reason_code == 'PING_PONG_COOLDOWN' %}
+                <span class="badge bg-info text-dark">COOLDOWN</span>
                 {% else %}
                 <span class="badge bg-secondary">{{ item.reason_code }}</span>
                 {% endif %}
@@ -737,6 +744,7 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('autoRetainWoc').value = document.getElementById('paramRetainWoc').value;
     document.getElementById('autoStockFloor').value = document.getElementById('paramStockFloor').value;
     document.getElementById('autoMinTransfer').value = document.getElementById('paramMinTransfer').value;
+    document.getElementById('autoCooldownDays').value = document.getElementById('paramCooldownDays').value;
   }
 
   document.getElementById('autoRebalancingForm')?.addEventListener('submit', function() {

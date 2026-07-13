@@ -1349,12 +1349,22 @@ def reset_store_stock():
 def reset_predictions():
     count = db.session.query(Prediction).count()
     db.session.query(Prediction).delete()
+    # Las predicciones se borran por completo (no quedan en un run rechazado
+    # con historial) → la reserva de stock CD asociada también se elimina,
+    # en vez de crear un evento de reversión, para no dejar rastro de una
+    # reserva que ya no tiene ninguna predicción real detrás.
+    ev_count = (
+        db.session.query(InventoryEvent)
+        .filter(InventoryEvent.event_type == 'DISTRIBUTION_RESERVED',
+                InventoryEvent.ref_type == 'prediction_run')
+        .delete(synchronize_session=False)
+    )
     db.session.commit()
     log_audit(
         action="reset.predictions",
-        message=f"Eliminadas {count} predicciones",
+        message=f"Eliminadas {count} predicciones y {ev_count} reservas de stock CD asociadas",
         entity_type="Prediction",
-        metadata={"deleted_count": count}
+        metadata={"deleted_count": count, "reservation_events_deleted": ev_count}
     )
     flash('✅ Se eliminaron todas las distribuciones sugeridas.', 'warning')
     return redirect(url_for('dashboard.dashboard'))

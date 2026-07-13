@@ -97,6 +97,20 @@ app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv(
 )
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
+# Pool para el pooler Supavisor de Supabase (modo transacción, puerto 6543):
+# Supavisor ya poolea por delante, así que un pool chico alcanza — pero no
+# puede ser 1: hay código (bootstrap de esquema, algunas rutas) que
+# mantiene una conexión abierta y anida otra (ej. inspect(db.engine)
+# dentro de un `with db.engine.connect()`), y con pool_size=1 eso se
+# bloquea hasta agotar el timeout. No aplica a SQLite (poolclass distinto).
+if app.config['SQLALCHEMY_DATABASE_URI'].startswith('postgres'):
+    app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
+        'pool_pre_ping': True,
+        'pool_size': 5,
+        'max_overflow': 5,
+        'pool_recycle': 300,
+    }
+
 db.init_app(app)
 login_manager.init_app(app)
 login_manager.login_view = 'auth.login'
@@ -209,7 +223,19 @@ from models import (
 def _ensure_wms_defaults(session=None):
     s = session or db.session
     from sqlalchemy import inspect, text
+    if db.engine.dialect.name != 'sqlite':
+        # Estas columnas/tablas ya existen vía db.create_all() en una BD nueva
+        # (ej. Postgres/Supabase); este backfill es solo para instalaciones
+        # SQLite antiguas y usa sintaxis SQLite-only (AUTOINCREMENT/DATETIME).
+        return
     inspector = inspect(db.engine)
+    if 'rebalance_run' in inspector.get_table_names():
+        rebal_cols = [c['name'] for c in inspector.get_columns('rebalance_run')]
+        if 'trace_json' not in rebal_cols:
+            with db.engine.connect() as conn:
+                conn.execute(text("ALTER TABLE rebalance_run ADD COLUMN trace_json TEXT"))
+                conn.commit()
+            print("[REBAL] Added column rebalance_run.trace_json")
     if 'wms_inventory' in inspector.get_table_names():
         inv_cols = [c['name'] for c in inspector.get_columns('wms_inventory')]
         if 'updated_at' not in inv_cols:
@@ -1898,12 +1924,22 @@ def generate_predictions(
     if preds_bulk:
         db.session.add_all(preds_bulk)
 
-    # 6) Descontar del stock CD lo que realmente asignamos
-    if as_of_date:
-        for product_id, assigned_total in assigned_by_product.items():
-            cd_row = StockCD.query.filter_by(as_of_date=as_of_date, product_id=product_id).first()
-            if cd_row:
-                cd_row.quantity = max(cd_row.quantity - assigned_total, 0)
+    # 6) Reserva de stock CD como evento de ledger (reversible) — ver nota en
+    # generate_predictions_from_macro / distribution.reject_run.
+    for product_id, assigned_total in assigned_by_product.items():
+        if assigned_total <= 0:
+            continue
+        db.session.add(InventoryEvent(
+            event_type='DISTRIBUTION_RESERVED',
+            event_date=date.today(),
+            product_id=product_id,
+            store_id=None,
+            qty_delta=-assigned_total,
+            ref_type='prediction_run',
+            ref_id=run_id,
+            note=f'Reserva CD por corrida {run_id[:8]}',
+            created_by_user_id=None,
+        ))
 
     prediction_run.status = 'completed'
     prediction_run.predictions_count = len(final_preds)
@@ -2149,7 +2185,12 @@ def generate_predictions_from_macro(
             if w_sum > 0:
                 weights = {sid: wv / w_sum for sid, wv in weights.items()}
             cat_store_weights[cat] = weights
-    
+
+    # Stock operacional de tienda (ledger: snapshot + InventoryEvent), calculado una
+    # sola vez en bulk y reutilizado en el loop principal (antes: una query por fila).
+    store_stock_bulk = get_store_operational_stock_bulk()
+    store_stock_lookup = {(pid, sid): qty for (sid, pid), qty in store_stock_bulk.items()}
+
     if data:
         df = pd.DataFrame(data)
         df['week_start'] = pd.to_datetime(df['week_start'])
@@ -2182,16 +2223,7 @@ def generate_predictions_from_macro(
                 continue
             
             if use_stock:
-                latest_stock = (
-                    db.session.query(StockSnapshot)
-                    .filter(
-                        StockSnapshot.product_id == product.id,
-                        StockSnapshot.store_id == store_id
-                    )
-                    .order_by(StockSnapshot.as_of_date.desc())
-                    .first()
-                )
-                stock_qty = latest_stock.quantity if latest_stock else 0
+                stock_qty = store_stock_lookup.get((product.id, store_id), 0)
             else:
                 stock_qty = 0
             
@@ -2323,10 +2355,8 @@ def generate_predictions_from_macro(
     cd_stock = get_cd_stock_map()
     as_of_date = db.session.query(db.func.max(StockCD.as_of_date)).scalar()
     app.logger.debug(f"[DISTRIBUTION] as_of_date={as_of_date}")
-    
-    store_stock_bulk = get_store_operational_stock_bulk()
-    store_stock_lookup = {(pid, sid): qty for (sid, pid), qty in store_stock_bulk.items()}
-    
+    # store_stock_bulk / store_stock_lookup ya calculados antes del loop principal.
+
     per_product = defaultdict(list)
     for r in raw_preds:
         r["cd_stock_used"] = cd_stock.get(r["product_id"], 0)
@@ -2908,16 +2938,28 @@ def generate_predictions_from_macro(
     if preds_bulk:
         db.session.add_all(preds_bulk)
 
-    if as_of_date:
-        for product_id, assigned_total in assigned_by_product.items():
-            cd_row = StockCD.query.filter_by(as_of_date=as_of_date, product_id=product_id).first()
-            if cd_row:
-                cd_row.quantity = max(cd_row.quantity - assigned_total, 0)
+    # Reserva de stock CD como evento de ledger (reversible) en vez de mutar
+    # StockCD.quantity directamente: si la corrida es rechazada/cancelada,
+    # distribution.reject_run / cancel_run registran el evento opuesto para
+    # restaurar el stock. Ver get_cd_operational_stock*() en utils.py.
+    for product_id, assigned_total in assigned_by_product.items():
+        if assigned_total <= 0:
+            continue
+        db.session.add(InventoryEvent(
+            event_type='DISTRIBUTION_RESERVED',
+            event_date=date.today(),
+            product_id=product_id,
+            store_id=None,
+            qty_delta=-assigned_total,
+            ref_type='prediction_run',
+            ref_id=run_id,
+            note=f'Reserva CD por corrida {run_id[:8]}',
+            created_by_user_id=user_id,
+        ))
 
-    if not simulate:
-        prediction_run.status = 'completed'
-        prediction_run.predictions_count = len(final_preds)
-        prediction_run.rows_count = total_units
+    prediction_run.status = 'completed'
+    prediction_run.predictions_count = len(final_preds)
+    prediction_run.rows_count = total_units
 
     db.session.commit()
 
@@ -6252,7 +6294,8 @@ def explain_distribution(product_id, store_id, prediction_qty, run_id=None):
         store_stock = 0
         stock_date = "N/A"
         if use_stock:
-            latest_stock = (
+            store_stock = get_store_operational_stock(store_id, product_id)
+            latest_stock_row = (
                 StockSnapshot.query
                 .filter(
                     StockSnapshot.product_id == product_id,
@@ -6261,8 +6304,7 @@ def explain_distribution(product_id, store_id, prediction_qty, run_id=None):
                 .order_by(StockSnapshot.as_of_date.desc())
                 .first()
             )
-            store_stock = latest_stock.quantity if latest_stock else 0
-            stock_date = latest_stock.as_of_date if latest_stock else "N/A"
+            stock_date = latest_stock_row.as_of_date if latest_stock_row else "N/A"
         
         # Stockout-aware backoff logic
         FALLBACK_WINDOW_WEEKS = 12
@@ -6293,14 +6335,7 @@ def explain_distribution(product_id, store_id, prediction_qty, run_id=None):
                 sma_value = fallback_sma_value
                 backoff_applied = True
         
-        latest_cd_date = db.session.query(db.func.max(StockCD.as_of_date)).scalar()
-        cd_stock = 0
-        if latest_cd_date:
-            cd_row = StockCD.query.filter(
-                StockCD.product_id == product_id,
-                StockCD.as_of_date == latest_cd_date
-            ).first()
-            cd_stock = cd_row.quantity if cd_row else 0
+        cd_stock = get_cd_operational_stock(product_id)
         
         if use_stock:
             raw_suggested = max(int(round(sma_value)) - store_stock, 0)
@@ -6393,14 +6428,8 @@ def explain_forecast(sku, horizon_weeks=8, lead_time_weeks=4, safety_pct=0.1, st
         total_last4 = sum(weekly_values) if weekly_values else 0
         avg_last4 = round(total_last4 / max(num_weeks, 1), 1)
         
-        latest_cd_date = db.session.query(db.func.max(StockCD.as_of_date)).scalar() or today
-        cd_stock = db.session.query(
-            db.func.coalesce(db.func.sum(StockCD.quantity), 0)
-        ).filter(
-            StockCD.product_id == product.id,
-            StockCD.as_of_date == latest_cd_date
-        ).scalar() or 0
-        
+        cd_stock = get_cd_operational_stock(product.id)
+
         forecast_total = avg_last4 * horizon_weeks
         demand_lead_time = avg_last4 * lead_time_weeks
         safety_units = int(round(avg_last4 * lead_time_weeks * safety_pct))
@@ -6520,7 +6549,13 @@ def ensure_ai_schema():
 def ensure_inventory_schema():
     """Ensure inventory ledger tables exist and baseline rows are initialized."""
     from sqlalchemy import inspect, text
-    
+
+    # Backfill de columnas vía ALTER TABLE crudo: solo aplica a instalaciones
+    # SQLite antiguas (usa tipos SQLite-only como BOOLEAN DEFAULT 1/DATETIME).
+    # En una BD nueva (Postgres/Supabase) estas columnas ya existen vía
+    # db.create_all(), así que se omite este backfill.
+    is_sqlite = db.engine.dialect.name == 'sqlite'
+
     inspector = inspect(db.engine)
     table_names = inspector.get_table_names()
     
@@ -6538,7 +6573,7 @@ def ensure_inventory_schema():
     if tables_created:
         print(f"[INVENTORY] Created tables: {', '.join(tables_created)}")
     
-    if 'product' in table_names:
+    if is_sqlite and 'product' in table_names:
         product_cols = [col['name'] for col in inspector.get_columns('product')]
         col_defs = {
             'eligible_for_distribution': "BOOLEAN DEFAULT 1",
@@ -6555,8 +6590,8 @@ def ensure_inventory_schema():
                     conn.execute(text(f"ALTER TABLE product ADD COLUMN {col_name} {col_type}"))
                     conn.commit()
                 print(f"[INVENTORY] Added column product.{col_name}")
-    
-    if 'stock_cd' in table_names:
+
+    if is_sqlite and 'stock_cd' in table_names:
         stock_cd_cols = [col['name'] for col in inspector.get_columns('stock_cd')]
         if 'quality_status' not in stock_cd_cols:
             with db.engine.connect() as conn:
@@ -6569,7 +6604,7 @@ def ensure_inventory_schema():
                 conn.commit()
             print("[INVENTORY] Added column stock_cd.problem_reason")
 
-    if 'distribution_plan_line' in table_names:
+    if is_sqlite and 'distribution_plan_line' in table_names:
         dpl_cols = [col['name'] for col in inspector.get_columns('distribution_plan_line')]
         dpl_new_cols = {
             'qty_suggested': 'INTEGER',
@@ -8142,76 +8177,81 @@ def init_database():
         db.session.commit()
         print("[WMS] Default warehouse and location ensured")
 
-    # Cycle count task: auto-add review/reject columns for existing DBs
-    cc_inspector = inspect(db.engine)
-    if 'wms_cycle_count_task' in cc_inspector.get_table_names():
-        cc_cols = [c['name'] for c in cc_inspector.get_columns('wms_cycle_count_task')]
-        _cc_migrations = {
-            'reviewed_by_user_id': "ALTER TABLE wms_cycle_count_task ADD COLUMN reviewed_by_user_id INTEGER",
-            'reviewed_at': "ALTER TABLE wms_cycle_count_task ADD COLUMN reviewed_at DATETIME",
-            'rejection_reason': "ALTER TABLE wms_cycle_count_task ADD COLUMN rejection_reason TEXT",
-        }
-        for col_name, sql_stmt in _cc_migrations.items():
-            if col_name not in cc_cols:
-                with db.engine.connect() as conn:
-                    conn.execute(text(sql_stmt))
-                    conn.commit()
-                print(f"[COUNT] Added column wms_cycle_count_task.{col_name}")
-    
-    inspector = inspect(db.engine)
-    
-    user_columns = [col['name'] for col in inspector.get_columns('user')]
-    
-    if 'role' not in user_columns:
-        with db.engine.connect() as conn:
-            conn.execute(text("ALTER TABLE user ADD COLUMN role VARCHAR(50) DEFAULT 'Admin'"))
-            conn.commit()
-        print("✅ Added 'role' column to user table")
-    
-    if 'is_active' not in user_columns:
-        with db.engine.connect() as conn:
-            conn.execute(text("ALTER TABLE user ADD COLUMN is_active BOOLEAN DEFAULT 1"))
-            conn.commit()
-        print("✅ Added 'is_active' column to user table")
+    # Backfill de columnas vía ALTER TABLE crudo (sintaxis SQLite-only:
+    # DATETIME, BOOLEAN DEFAULT 0/1). Solo aplica a instalaciones SQLite
+    # antiguas; en una BD nueva (Postgres/Supabase) ya existen vía
+    # db.create_all() y se omite.
+    if db.engine.dialect.name == 'sqlite':
+        # Cycle count task: auto-add review/reject columns for existing DBs
+        cc_inspector = inspect(db.engine)
+        if 'wms_cycle_count_task' in cc_inspector.get_table_names():
+            cc_cols = [c['name'] for c in cc_inspector.get_columns('wms_cycle_count_task')]
+            _cc_migrations = {
+                'reviewed_by_user_id': "ALTER TABLE wms_cycle_count_task ADD COLUMN reviewed_by_user_id INTEGER",
+                'reviewed_at': "ALTER TABLE wms_cycle_count_task ADD COLUMN reviewed_at DATETIME",
+                'rejection_reason': "ALTER TABLE wms_cycle_count_task ADD COLUMN rejection_reason TEXT",
+            }
+            for col_name, sql_stmt in _cc_migrations.items():
+                if col_name not in cc_cols:
+                    with db.engine.connect() as conn:
+                        conn.execute(text(sql_stmt))
+                        conn.commit()
+                    print(f"[COUNT] Added column wms_cycle_count_task.{col_name}")
 
-    if 'role_id' not in user_columns:
-        with db.engine.connect() as conn:
-            conn.execute(text("ALTER TABLE user ADD COLUMN role_id INTEGER"))
-            conn.commit()
-        print("✅ Added 'role_id' column to user table")
-    
-    if 'run' in inspector.get_table_names():
-        run_columns = [col['name'] for col in inspector.get_columns('run')]
-        
-        if 'user_id' not in run_columns:
+        inspector = inspect(db.engine)
+
+        user_columns = [col['name'] for col in inspector.get_columns('user')]
+
+        if 'role' not in user_columns:
             with db.engine.connect() as conn:
-                conn.execute(text("ALTER TABLE run ADD COLUMN user_id INTEGER"))
+                conn.execute(text("ALTER TABLE user ADD COLUMN role VARCHAR(50) DEFAULT 'Admin'"))
                 conn.commit()
-            print("✅ Added 'user_id' column to run table")
-        
-        if 'rows_count' not in run_columns:
+            print("✅ Added 'role' column to user table")
+
+        if 'is_active' not in user_columns:
             with db.engine.connect() as conn:
-                conn.execute(text("ALTER TABLE run ADD COLUMN rows_count INTEGER"))
+                conn.execute(text("ALTER TABLE user ADD COLUMN is_active BOOLEAN DEFAULT 1"))
                 conn.commit()
-            print("✅ Added 'rows_count' column to run table")
-        
-        if 'predictions_count' not in run_columns:
+            print("✅ Added 'is_active' column to user table")
+
+        if 'role_id' not in user_columns:
             with db.engine.connect() as conn:
-                conn.execute(text("ALTER TABLE run ADD COLUMN predictions_count INTEGER"))
+                conn.execute(text("ALTER TABLE user ADD COLUMN role_id INTEGER"))
                 conn.commit()
-            print("✅ Added 'predictions_count' column to run table")
-        
-        if 'is_active' not in run_columns:
-            with db.engine.connect() as conn:
-                conn.execute(text("ALTER TABLE run ADD COLUMN is_active BOOLEAN DEFAULT 0"))
-                conn.commit()
-            print("✅ Added 'is_active' column to run table")
-        if 'exhaust_cd_stock' not in run_columns:
-            with db.engine.connect() as conn:
-                conn.execute(text("ALTER TABLE run ADD COLUMN exhaust_cd_stock BOOLEAN NOT NULL DEFAULT 0"))
-                conn.commit()
-            print("✅ Added 'exhaust_cd_stock' column to run table")
-    
+            print("✅ Added 'role_id' column to user table")
+
+        if 'run' in inspector.get_table_names():
+            run_columns = [col['name'] for col in inspector.get_columns('run')]
+
+            if 'user_id' not in run_columns:
+                with db.engine.connect() as conn:
+                    conn.execute(text("ALTER TABLE run ADD COLUMN user_id INTEGER"))
+                    conn.commit()
+                print("✅ Added 'user_id' column to run table")
+
+            if 'rows_count' not in run_columns:
+                with db.engine.connect() as conn:
+                    conn.execute(text("ALTER TABLE run ADD COLUMN rows_count INTEGER"))
+                    conn.commit()
+                print("✅ Added 'rows_count' column to run table")
+
+            if 'predictions_count' not in run_columns:
+                with db.engine.connect() as conn:
+                    conn.execute(text("ALTER TABLE run ADD COLUMN predictions_count INTEGER"))
+                    conn.commit()
+                print("✅ Added 'predictions_count' column to run table")
+
+            if 'is_active' not in run_columns:
+                with db.engine.connect() as conn:
+                    conn.execute(text("ALTER TABLE run ADD COLUMN is_active BOOLEAN DEFAULT 0"))
+                    conn.commit()
+                print("✅ Added 'is_active' column to run table")
+            if 'exhaust_cd_stock' not in run_columns:
+                with db.engine.connect() as conn:
+                    conn.execute(text("ALTER TABLE run ADD COLUMN exhaust_cd_stock BOOLEAN NOT NULL DEFAULT 0"))
+                    conn.commit()
+                print("✅ Added 'exhaust_cd_stock' column to run table")
+
     seed_rbac()
 
     admin = User.query.filter_by(username="admin").first()
@@ -8247,10 +8287,11 @@ def init_database():
             print("[INIT] Admin OK")
 
 
-if __name__ == "__main__":
-    with app.app_context():
-        init_database()
+with app.app_context():
+    init_database()
 
+
+if __name__ == "__main__":
     app.run(
         host=os.getenv('FLASK_HOST', '127.0.0.1'),
         port=int(os.getenv('FLASK_PORT', '5000')),

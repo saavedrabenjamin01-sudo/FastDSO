@@ -5903,6 +5903,10 @@ body{
   background: linear-gradient(135deg, #fecaca 0%, #fca5a5 100%);
   color: #991b1b;
 }
+.health-badge-gray {
+  background: linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%);
+  color: #475569;
+}
 
 .health-score-bar {
   display: flex;
@@ -9195,6 +9199,7 @@ body{ background-color: var(--glass-bg-mesh-2); }
 .health-badge-green{ background: rgba(16,185,129,.18); color:#6ee7b7; }
 .health-badge-yellow{ background: rgba(245,158,11,.18); color:#fcd34d; }
 .health-badge-red{ background: rgba(239,68,68,.18); color:#fca5a5; }
+.health-badge-gray{ background: rgba(148,163,184,.18); color:#cbd5e1; }
 
 .mini-bar-wrap{ display:flex; align-items:center; gap:6px; width:70px; margin:0 auto; }
 .mini-bar-wrap .mini-bar{ flex:1; height:5px; border-radius:3px; background: rgba(255,255,255,.4); min-width:2px; }

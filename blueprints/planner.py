@@ -3,7 +3,6 @@ import io
 import json
 import logging
 import math
-import os
 import uuid
 from collections import defaultdict
 from datetime import date, datetime
@@ -21,7 +20,8 @@ from models import (DistributionPlan, DistributionPlanLine, InventoryEvent,
                     StoreTransferRun, User, WmsPickWave, WmsPickTask)
 from models import PLAN_URGENCIES, WMS_WAVE_ACTIVE_STATUSES
 from utils import (get_cd_operational_stock_bulk, get_store_operational_stock_bulk,
-                   log_audit, require_permission, is_wms_mobile_user)
+                   log_audit, require_permission, is_wms_mobile_user,
+                   upload_to_supabase_storage)
 
 logger = logging.getLogger(__name__)
 bp = Blueprint('planner', __name__)
@@ -1014,15 +1014,10 @@ def planner_close(plan_id):
 
                 exceptions_count += 1
 
-            from flask import current_app
-            upload_dir = os.path.join(current_app.instance_path, 'uploads', 'planner_exceptions')
-            os.makedirs(upload_dir, exist_ok=True)
             timestamp = datetime.utcnow().strftime('%Y%m%d_%H%M%S')
             orig_filename = wz_secure_filename(exceptions_file.filename) or 'exceptions.xlsx'
             safe_filename = f'{plan.folio}_{timestamp}_{orig_filename}'
-            file_path = os.path.join(upload_dir, safe_filename)
-            exceptions_file.seek(0)
-            exceptions_file.save(file_path)
+            upload_to_supabase_storage(exceptions_file, 'planner-exceptions', safe_filename)
             exceptions_file_name = safe_filename
 
         except Exception as e:

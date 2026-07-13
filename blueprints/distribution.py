@@ -14,8 +14,8 @@ from sqlalchemy import func, or_
 from extensions import db
 from models import (DistributionAdjustmentLog, DistributionPlan,
                     DistributionPlanLine, DistributionRecord, ForecastResult,
-                    PlanActivityLog, PLAN_URGENCIES, Prediction, PredictionRun,
-                    Product, Run, StockCD, StockSnapshot, SalesWeeklyAgg,
+                    InventoryEvent, PlanActivityLog, PLAN_URGENCIES, Prediction,
+                    PredictionRun, Product, Run, SalesWeeklyAgg,
                     Store)
 from utils import (Pagination, clear_simulation, get_cd_operational_stock_bulk,
                    get_cd_stock_map, get_simulation_results,
@@ -271,18 +271,15 @@ def _check_plan_over_allocation(plan):
         return over_list
 
     pids = list(alloc_by_pid.keys())
-    cd_rows = (
-        db.session.query(Product.id, Product.sku, db.func.sum(StockCD.quantity))
-        .join(StockCD, StockCD.product_id == Product.id)
-        .filter(StockCD.quality_status != 'PROBLEM')
-        .filter(Product.id.in_(pids))
-        .group_by(Product.id, Product.sku)
-        .all()
-    )
-    cd_by_pid = {r[0]: (r[1], int(r[2] or 0)) for r in cd_rows}
+    cd_operational = get_cd_operational_stock_bulk(product_ids=pids)
+    sku_by_pid = {
+        r[0]: r[1]
+        for r in db.session.query(Product.id, Product.sku).filter(Product.id.in_(pids)).all()
+    }
 
     for pid, allocated in alloc_by_pid.items():
-        sku, cd = cd_by_pid.get(pid, (None, 0))
+        cd = cd_operational.get(pid, 0)
+        sku = sku_by_pid.get(pid)
         if sku is None:
             prod = db.session.get(Product, pid)
             sku = prod.sku if prod else f'#{pid}'
@@ -1006,36 +1003,21 @@ def distribution_review(plan_id):
     # `StockCD` table represents this MAIN-bucket inventory; WEB-bucket
     # stock lives in WmsInventory and must NOT be counted here, since it
     # is reserved for e-commerce / web fulfillment, not folio distribution.
-    cd_stock_raw = (
-        db.session.query(Product.id, db.func.sum(StockCD.quantity))
-        .join(StockCD, StockCD.product_id == Product.id)
-        .filter(StockCD.quality_status != 'PROBLEM')
-        .filter(Product.id.in_(product_ids))
-        .group_by(Product.id)
-        .all()
-    )
-    cd_stock_map_by_id = {r[0]: int(r[1] or 0) for r in cd_stock_raw}
+    cd_stock_map_by_id = get_cd_operational_stock_bulk(product_ids=product_ids)
     # Also keep sku-keyed map for template compatibility
     cd_stock_map = {}
     for line in lines:
         if line.product:
             cd_stock_map[line.product.sku] = cd_stock_map_by_id.get(line.product_id, 0)
 
-    # ── Store stock (latest StockSnapshot) ────────────────────────────────
+    # ── Store stock (operacional: snapshot + InventoryEvent) ──────────────
     store_stock_map = {}
     if store_ids and product_ids:
-        latest_snap = db.session.query(db.func.max(StockSnapshot.as_of_date)).scalar()
-        if latest_snap:
-            snap_rows = (
-                db.session.query(StockSnapshot.store_id, StockSnapshot.product_id, StockSnapshot.quantity)
-                .filter(
-                    StockSnapshot.as_of_date == latest_snap,
-                    StockSnapshot.store_id.in_(store_ids),
-                    StockSnapshot.product_id.in_(product_ids),
-                )
-                .all()
-            )
-            store_stock_map = {f"{r.store_id}_{r.product_id}": int(r.quantity or 0) for r in snap_rows}
+        operational = get_store_operational_stock_bulk(store_ids=store_ids, product_ids=product_ids)
+        store_stock_map = {
+            f"{store_id}_{product_id}": qty
+            for (store_id, product_id), qty in operational.items()
+        }
 
     # ── Recent sales (last 4 weeks from SalesWeeklyAgg) ──────────────────
     sales_map = {}
@@ -1520,6 +1502,30 @@ def reject_run(run_id):
     if not reject_comment:
         flash('Se requiere un comentario para rechazar', 'warning')
         return redirect(url_for('distribution.runs'))
+
+    # Restaurar el stock CD reservado por esta corrida (ver InventoryEvent
+    # 'DISTRIBUTION_RESERVED' creado en generate_predictions_from_macro).
+    reserved_by_product = (
+        db.session.query(Prediction.product_id, func.sum(Prediction.quantity))
+        .filter(Prediction.run_id == run_id)
+        .group_by(Prediction.product_id)
+        .all()
+    )
+    for product_id, qty in reserved_by_product:
+        qty = int(qty or 0)
+        if qty <= 0:
+            continue
+        db.session.add(InventoryEvent(
+            event_type='DISTRIBUTION_REJECTED_RESTORE',
+            event_date=date.today(),
+            product_id=product_id,
+            store_id=None,
+            qty_delta=qty,
+            ref_type='prediction_run',
+            ref_id=run_id,
+            note=f'Restauración por rechazo de corrida {run_id[:8]}',
+            created_by_user_id=current_user.id,
+        ))
 
     run.status = 'REJECTED'
     run.rejected_by_user_id = current_user.id

@@ -18,6 +18,7 @@ Regla de imports:
 import json
 import logging
 import math
+import os
 import re as _re_module
 import time
 from collections import defaultdict
@@ -49,6 +50,11 @@ logger = logging.getLogger(__name__)
 # Background job executor (instancia única)
 # ---------------------------------------------------------------------------
 job_executor = ThreadPoolExecutor(max_workers=4)
+
+# En Vercel (funciones serverless efímeras, sin garantía de que un hilo
+# lanzado sobreviva después de responder) los jobs corren síncronos dentro
+# del propio request. VERCEL=1 lo setea la plataforma automáticamente.
+IS_SERVERLESS = os.environ.get('VERCEL') == '1'
 
 
 # ===========================================================================
@@ -522,8 +528,37 @@ def create_and_run_job(job_type, task_func, payload=None, user_id=None):
                                   message=f'Error: {str(e)[:400]}')
                 logger.error(f"Job {job_id} failed: {e}\n{tb}")
 
-    job_executor.submit(wrapped_task)
+    if IS_SERVERLESS:
+        wrapped_task()
+    else:
+        job_executor.submit(wrapped_task)
     return job_id
+
+
+def upload_to_supabase_storage(file_obj, bucket, storage_path):
+    """
+    Sube un archivo a un bucket de Supabase Storage (reemplaza escrituras a
+    disco local, que no persisten entre invocaciones serverless en Vercel).
+    Requiere SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en el entorno.
+    Retorna storage_path si la subida fue exitosa.
+    """
+    from supabase import create_client
+
+    supabase_url = os.environ.get('SUPABASE_URL')
+    service_key = os.environ.get('SUPABASE_SERVICE_ROLE_KEY')
+    if not supabase_url or not service_key:
+        raise RuntimeError(
+            'SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY no configuradas en el entorno.'
+        )
+
+    client = create_client(supabase_url, service_key)
+    file_obj.seek(0)
+    file_bytes = file_obj.read()
+    client.storage.from_(bucket).upload(
+        storage_path, file_bytes,
+        file_options={'content-type': 'application/octet-stream', 'upsert': 'true'}
+    )
+    return storage_path
 
 
 # ===========================================================================

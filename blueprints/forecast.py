@@ -4,6 +4,7 @@ import json
 import logging
 import math
 import uuid
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 
 import pandas as pd
@@ -14,10 +15,11 @@ from sqlalchemy import func
 
 from extensions import db
 from models import (DistributionRecord, ForecastBatchItem, ForecastBatchRun,
-                    ForecastResult, Prediction, PredictionRun, Product, Run,
-                    SalesWeeklyAgg, SlowStockRun, SlowStockSuggestion, StockCD,
-                    StockSnapshot, Store)
-from utils import (get_cd_stock_map, log_audit, normalize_sku,
+                    Prediction, PredictionRun, Product,
+                    SalesWeeklyAgg, Store)
+from utils import (get_cd_operational_stock, get_cd_operational_stock_bulk,
+                   get_cd_stock_map, log_audit, normalize_sku,
+                   get_store_operational_stock, get_store_operational_stock_bulk,
                    require_permission)
 from blueprints.inventory import (AlertRecord, compute_alerts,
                                    compute_alerts_normalized,
@@ -93,6 +95,37 @@ def get_category_avg_demand(category, store_id_filter=None, weeks=4):
     if result and result.total and result.sku_count > 0:
         return float(result.total) / float(result.sku_count) / float(weeks)
     return 0.0
+
+
+def estimate_weekly_demand(weekly_units, outlier_cap_multiplier=2.5):
+    """
+    Media móvil ponderada de unidades semanales, robusta a outliers.
+    Pondera semanas más recientes con mayor peso (rampa lineal) y aplica una
+    winsorización (cap a `outlier_cap_multiplier` × mediana) para evitar que una
+    semana atípica (ej. una promoción puntual) distorsione el pronóstico.
+    `weekly_units` debe venir en orden cronológico (más antigua -> más reciente).
+    """
+    values = [max(0.0, float(u)) for u in weekly_units if u is not None]
+    if not values:
+        return 0.0
+    n = len(values)
+    if n == 1:
+        return values[0]
+
+    sorted_vals = sorted(values)
+    mid = n // 2
+    median = sorted_vals[mid] if n % 2 == 1 else (sorted_vals[mid - 1] + sorted_vals[mid]) / 2.0
+
+    if median > 0:
+        cap = median * outlier_cap_multiplier
+        capped_values = [min(v, cap) for v in values]
+    else:
+        capped_values = values
+
+    weights = list(range(1, n + 1))
+    weight_total = sum(weights)
+    weighted_sum = sum(v * w for v, w in zip(capped_values, weights))
+    return weighted_sum / weight_total if weight_total > 0 else 0.0
 
 
 # =============================================================================
@@ -401,578 +434,6 @@ def purchase_forecast_v2():
                            stores=stores, products=products, categories=categories)
 
 
-@bp.route('/purchase_forecast_v2_legacy', methods=['GET', 'POST'])
-@login_required
-@require_permission('forecast_v2:view')
-def purchase_forecast_v2_legacy():
-    """Purchase Forecast V2 — lifecycle-aware forecast with alerts integration."""
-    from uuid import uuid4
-    today = date.today()
-    stores = Store.query.order_by(Store.name.asc()).all()
-
-    MIN_FILL = 2
-    MAX_UNITS_PER_SKU = 10000
-    SLOW_DEMAND_PENALTY = 0.5
-    SLOW_LOOKBACK_WEEKS = 12
-
-    if request.method == 'POST':
-        try:
-            lead_time_days = int(request.form.get('lead_time_days', 14))
-        except ValueError:
-            lead_time_days = 14
-        try:
-            coverage_weeks = float(request.form.get('coverage_weeks', 4))
-        except ValueError:
-            coverage_weeks = 4.0
-        try:
-            safety_weeks = float(request.form.get('safety_weeks', 1))
-        except ValueError:
-            safety_weeks = 1.0
-        try:
-            min_weeks_history = int(request.form.get('min_weeks_history', 1))
-        except ValueError:
-            min_weeks_history = 1
-        demand_method = request.form.get('demand_method', 'sma3').strip()
-        store_filter = request.form.get('store_filter', '').strip()
-        campaign_tag = request.form.get('campaign_tag', '').strip()
-    else:
-        lead_time_days = 14
-        coverage_weeks = 4.0
-        safety_weeks = 1.0
-        min_weeks_history = 1
-        demand_method = 'sma3'
-        store_filter = ''
-        campaign_tag = ''
-
-    lead_time_days = max(lead_time_days, 0)
-    coverage_weeks = max(coverage_weeks, 0.5)
-    safety_weeks = max(safety_weeks, 0)
-    min_weeks_history = max(min_weeks_history, 1)
-
-    if demand_method == 'sma3':
-        lookback_days, weeks_divisor, model_label = 21, 3.0, 'SMA3'
-    elif demand_method == 'sma2':
-        lookback_days, weeks_divisor, model_label = 14, 2.0, 'SMA2'
-    else:
-        lookback_days, weeks_divisor, model_label = 7, 1.0, 'LAST_WEEK'
-
-    cutoff = today - timedelta(days=lookback_days)
-    cutoff_slow = today - timedelta(days=SLOW_LOOKBACK_WEEKS * 7)
-    lead_time_weeks = lead_time_days / 7.0
-    total_weeks_needed = coverage_weeks + safety_weeks + lead_time_weeks
-
-    store_id_filter = None
-    if store_filter:
-        store_obj = Store.query.filter_by(name=store_filter).first()
-        if store_obj:
-            store_id_filter = store_obj.id
-
-    sales_30d_map, sales_90d_map, sales_ever_map = get_lifecycle_sales_maps(store_id_filter)
-    all_products = Product.query.all()
-    product_map = {p.id: p for p in all_products}
-    all_product_ids = set(product_map.keys())
-    lifecycle_map = classify_sku_lifecycle(sales_30d_map, sales_90d_map, sales_ever_map, all_product_ids)
-
-    for pid, status in lifecycle_map.items():
-        product = product_map.get(pid)
-        if product and product.lifecycle_status != status:
-            product.lifecycle_status = status
-    try:
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    sales_q = (
-        db.session.query(
-            Product.id.label('product_id'),
-            Product.sku.label('sku'),
-            Product.name.label('name'),
-            Product.category.label('category'),
-            db.func.sum(SalesWeeklyAgg.units).label('qty_period'),
-            db.func.count(db.func.distinct(SalesWeeklyAgg.week_start)).label('weeks_with_sales')
-        )
-        .join(Product, SalesWeeklyAgg.product_id == Product.id)
-        .filter(SalesWeeklyAgg.week_start >= cutoff)
-    )
-    if store_id_filter:
-        sales_q = sales_q.filter(SalesWeeklyAgg.store_id == store_id_filter)
-    sales_rows_active = (
-        sales_q.group_by(Product.id, Product.sku, Product.name, Product.category)
-        .having(db.func.count(db.func.distinct(SalesWeeklyAgg.week_start)) >= min_weeks_history)
-        .all()
-    )
-    active_sales_map = {r.product_id: r for r in sales_rows_active}
-
-    sales_q_slow = (
-        db.session.query(
-            Product.id.label('product_id'),
-            Product.sku.label('sku'),
-            Product.name.label('name'),
-            Product.category.label('category'),
-            db.func.sum(SalesWeeklyAgg.units).label('qty_period'),
-            db.func.count(db.func.distinct(SalesWeeklyAgg.week_start)).label('weeks_with_sales')
-        )
-        .join(Product, SalesWeeklyAgg.product_id == Product.id)
-        .filter(SalesWeeklyAgg.week_start >= cutoff_slow)
-    )
-    if store_id_filter:
-        sales_q_slow = sales_q_slow.filter(SalesWeeklyAgg.store_id == store_id_filter)
-    sales_rows_slow = (
-        sales_q_slow.group_by(Product.id, Product.sku, Product.name, Product.category).all()
-    )
-    slow_sales_map = {r.product_id: r for r in sales_rows_slow}
-
-    cd_stock_map = get_cd_stock_map()
-    # Fix: latest_cd_date is needed for the template; cd_stock_map replaces the undefined cd_rows
-    latest_cd_date = db.session.query(db.func.max(StockCD.as_of_date)).scalar() or today
-
-    latest_store_date = db.session.query(db.func.max(StockSnapshot.as_of_date)).scalar() or today
-    store_stock_rows = (
-        db.session.query(StockSnapshot.product_id,
-                         db.func.sum(StockSnapshot.quantity).label('store_qty'))
-        .filter(StockSnapshot.as_of_date == latest_store_date)
-        .group_by(StockSnapshot.product_id)
-        .all()
-    )
-    store_stock_map = {r.product_id: int(r.store_qty) for r in store_stock_rows}
-
-    alerts_list = compute_alerts()
-    alerts_by_sku = {}
-    for alert in alerts_list:
-        sku = alert.get('sku')
-        if sku not in alerts_by_sku:
-            alerts_by_sku[sku] = []
-        alerts_by_sku[sku].append(alert)
-
-    slow_stock_skus = set()
-    slow_stock_run = SlowStockRun.query.order_by(SlowStockRun.created_at.desc()).first()
-    if slow_stock_run:
-        slow_suggestions = SlowStockSuggestion.query.filter_by(run_id=slow_stock_run.run_id).all()
-        for s in slow_suggestions:
-            product = product_map.get(s.product_id)
-            if product:
-                slow_stock_skus.add(product.sku)
-
-    category_demand_cache = {}
-    result = []
-
-    for pid, lifecycle in lifecycle_map.items():
-        product = product_map.get(pid)
-        if not product:
-            continue
-
-        demand_per_week = 0.0
-        model_used = model_label
-        reason_codes = []
-        buy_now = False
-        risk_level = 'LOW'
-
-        if lifecycle == 'DEAD':
-            model_used = 'DEAD_BLOCK'
-            reason_codes.append('NO_RECENT_SALES')
-            risk_level = 'HIGH'
-            suggested = 0
-        elif lifecycle == 'NEW':
-            if product.category:
-                if product.category not in category_demand_cache:
-                    category_demand_cache[product.category] = get_category_avg_demand(
-                        product.category, store_id_filter, weeks=4)
-                demand_per_week = category_demand_cache[product.category]
-                model_used = 'CATEGORY_COLD_START'
-                reason_codes.append('CATEGORY_COLD_START')
-            else:
-                demand_per_week = 0.0
-                model_used = 'NO_CATEGORY'
-                reason_codes.append('NEW_NO_CATEGORY')
-            risk_level = 'MEDIUM'
-        elif lifecycle == 'SLOW':
-            sales_data = slow_sales_map.get(pid)
-            if sales_data and sales_data.weeks_with_sales > 0:
-                raw_demand = float(sales_data.qty_period) / float(SLOW_LOOKBACK_WEEKS)
-                demand_per_week = raw_demand * SLOW_DEMAND_PENALTY
-                model_used = f'SMA{SLOW_LOOKBACK_WEEKS}_PENALTY'
-                reason_codes.append('SLOW_DEMAND_REDUCED')
-            else:
-                demand_per_week = 0.0
-            risk_level = 'MEDIUM'
-        else:
-            sales_data = active_sales_map.get(pid)
-            if sales_data:
-                demand_per_week = float(sales_data.qty_period) / weeks_divisor if weeks_divisor > 0 else 0.0
-                reason_codes.append('RECENT_SALES_HIGH' if demand_per_week > 5 else 'RECENT_SALES_OK')
-
-        stock_cd = cd_stock_map.get(pid, 0)
-        stock_store = store_stock_map.get(pid, 0)
-        total_stock = stock_cd + stock_store
-        forecast_demand = demand_per_week * total_weeks_needed
-        purchase_qty = max(0, int(round(forecast_demand)) - total_stock)
-
-        if lifecycle == 'DEAD':
-            purchase_qty = 0
-
-        sku_alerts = alerts_by_sku.get(product.sku, [])
-        for alert in sku_alerts:
-            alert_type = alert.get('type', '')
-            alert_severity = alert.get('severity', 'LOW')
-            if alert_type == 'PROJECTED_STOCKOUT':
-                buy_now = True
-                if alert_severity == 'HIGH':
-                    risk_level = 'HIGH'
-                    reason_codes.append('PROJECTED_STOCKOUT_14D')
-                else:
-                    if risk_level != 'HIGH':
-                        risk_level = 'MEDIUM'
-                    reason_codes.append('PROJECTED_STOCKOUT_28D')
-            elif alert_type == 'BROKEN_STOCK':
-                buy_now = True
-                if alert_severity == 'HIGH':
-                    risk_level = 'HIGH'
-                    reason_codes.append('BROKEN_STOCK_URGENT')
-                else:
-                    if risk_level == 'LOW':
-                        risk_level = 'MEDIUM'
-                    reason_codes.append('BROKEN_STOCK_RECENT')
-            elif alert_type == 'OVERSTOCK':
-                purchase_qty = 0
-                reason_codes.append('OVERSTOCK_BLOCK')
-                risk_level = 'LOW'
-            elif alert_type == 'SILENT_SKU':
-                reason_codes.append('SILENT_SKU_WARNING')
-
-        if product.sku in slow_stock_skus:
-            purchase_qty = int(purchase_qty * 0.5)
-            if risk_level == 'LOW':
-                risk_level = 'MEDIUM'
-            reason_codes.append('SLOW_STOCK_PENALTY')
-
-        if purchase_qty > 0 and purchase_qty < MIN_FILL:
-            purchase_qty = MIN_FILL
-        purchase_qty = min(purchase_qty, MAX_UNITS_PER_SKU)
-        if lifecycle == 'DEAD':
-            purchase_qty = 0
-
-        if not reason_codes:
-            reason_codes.append('STANDARD_FORECAST')
-        reason_code = ';'.join(reason_codes[:3])
-
-        result.append({
-            "product_id": pid, "sku": product.sku, "name": product.name,
-            "category": product.category or '', "demand_per_week": round(demand_per_week, 2),
-            "available_cd": stock_cd, "stock_store_total": stock_store,
-            "required_units": round(forecast_demand, 2), "suggested": purchase_qty,
-            "campaign_tag": campaign_tag, "buy_now": buy_now, "risk_level": risk_level,
-            "reason_code": reason_code, "model_used": model_used, "lifecycle_status": lifecycle,
-        })
-
-    result = [r for r in result if r['suggested'] > 0 or r['buy_now']]
-    result.sort(key=lambda x: (0 if x['buy_now'] else 1, -x['suggested']))
-
-    has_cd_stock = bool(cd_stock_map)
-    has_sales = bool(sales_rows_active)
-
-    forecast_run_id = None
-    if request.method == 'POST' and result:
-        forecast_run_id = str(uuid4())
-        forecast_run = Run(
-            run_id=forecast_run_id,
-            run_type='forecast_v2',
-            folio=campaign_tag or None,
-            store_filter=store_filter or None,
-            notes=f"method={demand_method}, lead={lead_time_days}d, coverage={coverage_weeks}w, safety={safety_weeks}w, lifecycle_aware=true",
-            status='completed',
-            mode=demand_method
-        )
-        db.session.add(forecast_run)
-        for r in result:
-            fr = ForecastResult(
-                run_id=forecast_run_id, product_id=r['product_id'],
-                sku=str(r['sku']), name=r['name'],
-                demand_per_week=r['demand_per_week'], available_cd=r['available_cd'],
-                required_units=r['required_units'], suggested=r['suggested'],
-                campaign_tag=campaign_tag or None, buy_now=r['buy_now'],
-                risk_level=r['risk_level'], reason_code=r['reason_code'],
-                model_used=r['model_used'], lifecycle_status=r['lifecycle_status'],
-                stock_store_total=r['stock_store_total']
-            )
-            db.session.add(fr)
-        db.session.commit()
-
-    return render_template(
-        'purchase_forecast_v2.html',
-        rows=result[:50],
-        total_skus=len(result),
-        stores=stores,
-        lead_time_days=lead_time_days,
-        coverage_weeks=coverage_weeks,
-        safety_weeks=safety_weeks,
-        min_weeks_history=min_weeks_history,
-        demand_method=demand_method,
-        store_filter=store_filter,
-        campaign_tag=campaign_tag,
-        today=today,
-        cd_snapshot_date=latest_cd_date,
-        has_cd_stock=has_cd_stock,
-        has_sales=has_sales,
-        forecast_run_id=forecast_run_id,
-    )
-
-
-@bp.route('/export_purchase_forecast_v2', methods=['POST'])
-@login_required
-@require_permission('forecast_v2:run')
-def export_purchase_forecast_v2():
-    """Export Purchase Forecast V2 results to Excel."""
-    today = date.today()
-    MIN_FILL = 2
-    MAX_UNITS_PER_SKU = 10000
-    SLOW_DEMAND_PENALTY = 0.5
-    SLOW_LOOKBACK_WEEKS = 12
-
-    try:
-        lead_time_days = int(request.form.get('lead_time_days', 14))
-    except ValueError:
-        lead_time_days = 14
-    try:
-        coverage_weeks = float(request.form.get('coverage_weeks', 4))
-    except ValueError:
-        coverage_weeks = 4.0
-    try:
-        safety_weeks = float(request.form.get('safety_weeks', 1))
-    except ValueError:
-        safety_weeks = 1.0
-    try:
-        min_weeks_history = int(request.form.get('min_weeks_history', 1))
-    except ValueError:
-        min_weeks_history = 1
-
-    demand_method = request.form.get('demand_method', 'sma3').strip()
-    store_filter = request.form.get('store_filter', '').strip()
-    campaign_tag = request.form.get('campaign_tag', '').strip()
-
-    lead_time_days = max(lead_time_days, 0)
-    coverage_weeks = max(coverage_weeks, 0.5)
-    safety_weeks = max(safety_weeks, 0)
-    min_weeks_history = max(min_weeks_history, 1)
-
-    if demand_method == 'sma3':
-        lookback_days, weeks_divisor, model_label = 21, 3.0, 'SMA3'
-    elif demand_method == 'sma2':
-        lookback_days, weeks_divisor, model_label = 14, 2.0, 'SMA2'
-    else:
-        lookback_days, weeks_divisor, model_label = 7, 1.0, 'LAST_WEEK'
-
-    cutoff = today - timedelta(days=lookback_days)
-    cutoff_slow = today - timedelta(days=SLOW_LOOKBACK_WEEKS * 7)
-    lead_time_weeks = lead_time_days / 7.0
-    total_weeks_needed = coverage_weeks + safety_weeks + lead_time_weeks
-
-    store_id_filter = None
-    if store_filter:
-        store_obj = Store.query.filter_by(name=store_filter).first()
-        if store_obj:
-            store_id_filter = store_obj.id
-
-    sales_30d_map, sales_90d_map, sales_ever_map = get_lifecycle_sales_maps(store_id_filter)
-    all_products = Product.query.all()
-    product_map = {p.id: p for p in all_products}
-    all_product_ids = set(product_map.keys())
-    lifecycle_map = classify_sku_lifecycle(sales_30d_map, sales_90d_map, sales_ever_map, all_product_ids)
-
-    sales_q = (
-        db.session.query(
-            Product.id.label('product_id'),
-            Product.sku.label('sku'),
-            Product.name.label('name'),
-            Product.category.label('category'),
-            db.func.sum(SalesWeeklyAgg.units).label('qty_period'),
-            db.func.count(db.func.distinct(SalesWeeklyAgg.week_start)).label('weeks_with_sales')
-        )
-        .join(Product, SalesWeeklyAgg.product_id == Product.id)
-        .filter(SalesWeeklyAgg.week_start >= cutoff)
-    )
-    if store_id_filter:
-        sales_q = sales_q.filter(SalesWeeklyAgg.store_id == store_id_filter)
-    sales_rows_active = (
-        sales_q.group_by(Product.id, Product.sku, Product.name, Product.category)
-        .having(db.func.count(db.func.distinct(SalesWeeklyAgg.week_start)) >= min_weeks_history)
-        .all()
-    )
-    active_sales_map = {r.product_id: r for r in sales_rows_active}
-
-    sales_q_slow = (
-        db.session.query(
-            Product.id.label('product_id'),
-            db.func.sum(SalesWeeklyAgg.units).label('qty_period'),
-        )
-        .join(Product, SalesWeeklyAgg.product_id == Product.id)
-        .filter(SalesWeeklyAgg.week_start >= cutoff_slow)
-    )
-    if store_id_filter:
-        sales_q_slow = sales_q_slow.filter(SalesWeeklyAgg.store_id == store_id_filter)
-    sales_rows_slow = sales_q_slow.group_by(Product.id).all()
-    slow_sales_map = {r.product_id: r for r in sales_rows_slow}
-
-    cd_stock_map = get_cd_stock_map()
-    latest_store_date = db.session.query(db.func.max(StockSnapshot.as_of_date)).scalar() or today
-    store_stock_rows = (
-        db.session.query(StockSnapshot.product_id,
-                         db.func.sum(StockSnapshot.quantity).label('store_qty'))
-        .filter(StockSnapshot.as_of_date == latest_store_date)
-        .group_by(StockSnapshot.product_id)
-        .all()
-    )
-    store_stock_map = {r.product_id: int(r.store_qty) for r in store_stock_rows}
-
-    alerts_list = compute_alerts()
-    alerts_by_sku = {}
-    for alert in alerts_list:
-        sku = alert.get('sku')
-        if sku not in alerts_by_sku:
-            alerts_by_sku[sku] = []
-        alerts_by_sku[sku].append(alert)
-
-    slow_stock_skus = set()
-    slow_stock_run = SlowStockRun.query.order_by(SlowStockRun.created_at.desc()).first()
-    if slow_stock_run:
-        slow_suggestions = SlowStockSuggestion.query.filter_by(run_id=slow_stock_run.run_id).all()
-        for s in slow_suggestions:
-            product = product_map.get(s.product_id)
-            if product:
-                slow_stock_skus.add(product.sku)
-
-    category_demand_cache = {}
-    rows = []
-
-    for pid, lifecycle in lifecycle_map.items():
-        product = product_map.get(pid)
-        if not product:
-            continue
-
-        demand_per_week = 0.0
-        model_used = model_label
-        reason_codes = []
-        buy_now = False
-        risk_level = 'LOW'
-
-        if lifecycle == 'DEAD':
-            model_used = 'DEAD_BLOCK'
-            reason_codes.append('NO_RECENT_SALES')
-            risk_level = 'HIGH'
-        elif lifecycle == 'NEW':
-            if product.category:
-                if product.category not in category_demand_cache:
-                    category_demand_cache[product.category] = get_category_avg_demand(
-                        product.category, store_id_filter, weeks=4)
-                demand_per_week = category_demand_cache[product.category]
-                model_used = 'CATEGORY_COLD_START'
-                reason_codes.append('CATEGORY_COLD_START')
-            else:
-                model_used = 'NO_CATEGORY'
-                reason_codes.append('NEW_NO_CATEGORY')
-            risk_level = 'MEDIUM'
-        elif lifecycle == 'SLOW':
-            sales_data = slow_sales_map.get(pid)
-            if sales_data and sales_data.qty_period > 0:
-                raw_demand = float(sales_data.qty_period) / float(SLOW_LOOKBACK_WEEKS)
-                demand_per_week = raw_demand * SLOW_DEMAND_PENALTY
-                model_used = f'SMA{SLOW_LOOKBACK_WEEKS}_PENALTY'
-                reason_codes.append('SLOW_DEMAND_REDUCED')
-            risk_level = 'MEDIUM'
-        else:
-            sales_data = active_sales_map.get(pid)
-            if sales_data:
-                demand_per_week = float(sales_data.qty_period) / weeks_divisor if weeks_divisor > 0 else 0.0
-                reason_codes.append('RECENT_SALES_HIGH' if demand_per_week > 5 else 'RECENT_SALES_OK')
-
-        stock_cd = cd_stock_map.get(pid, 0)
-        stock_store = store_stock_map.get(pid, 0)
-        total_stock = stock_cd + stock_store
-        forecast_demand = demand_per_week * total_weeks_needed
-        purchase_qty = max(0, int(round(forecast_demand)) - total_stock)
-        if lifecycle == 'DEAD':
-            purchase_qty = 0
-
-        sku_alerts = alerts_by_sku.get(product.sku, [])
-        for alert in sku_alerts:
-            alert_type = alert.get('type', '')
-            alert_severity = alert.get('severity', 'LOW')
-            if alert_type == 'PROJECTED_STOCKOUT':
-                buy_now = True
-                if alert_severity == 'HIGH':
-                    risk_level = 'HIGH'
-                    reason_codes.append('PROJECTED_STOCKOUT_14D')
-                else:
-                    if risk_level != 'HIGH':
-                        risk_level = 'MEDIUM'
-                    reason_codes.append('PROJECTED_STOCKOUT_28D')
-            elif alert_type == 'BROKEN_STOCK':
-                if alert_severity == 'HIGH':
-                    buy_now = True
-                    risk_level = 'HIGH'
-                    reason_codes.append('BROKEN_STOCK_URGENT')
-            elif alert_type == 'OVERSTOCK':
-                purchase_qty = 0
-                reason_codes.append('OVERSTOCK_BLOCK')
-                risk_level = 'LOW'
-
-        if product.sku in slow_stock_skus:
-            purchase_qty = int(purchase_qty * 0.5)
-            if risk_level == 'LOW':
-                risk_level = 'MEDIUM'
-            reason_codes.append('SLOW_STOCK_PENALTY')
-
-        if purchase_qty > 0 and purchase_qty < MIN_FILL:
-            purchase_qty = MIN_FILL
-        purchase_qty = min(purchase_qty, MAX_UNITS_PER_SKU)
-        if lifecycle == 'DEAD':
-            purchase_qty = 0
-
-        if not reason_codes:
-            reason_codes.append('STANDARD_FORECAST')
-        reason_code = ';'.join(reason_codes[:3])
-
-        if purchase_qty > 0 or buy_now:
-            rows.append({
-                "SKU": str(product.sku), "Producto": product.name,
-                "Categoria": product.category or '', "Lifecycle": lifecycle,
-                "Demanda/Semana": round(demand_per_week, 2),
-                "Stock CD": stock_cd, "Stock Tiendas": stock_store,
-                "Stock Total": total_stock, "Requerido": round(forecast_demand, 2),
-                "Sugerido Compra": purchase_qty,
-                "Comprar Ahora": "SI" if buy_now else "NO",
-                "Riesgo": risk_level, "Razon": reason_code, "Modelo": model_used,
-                "Campana": campaign_tag or "", "Lead Time Dias": lead_time_days,
-                "Cobertura Sem": coverage_weeks, "Safety Sem": safety_weeks,
-            })
-
-    rows.sort(key=lambda x: (0 if x["Comprar Ahora"] == "SI" else 1, -x["Sugerido Compra"]))
-
-    if not rows:
-        rows.append({
-            "SKU": "", "Producto": "Sin datos", "Categoria": "", "Lifecycle": "",
-            "Demanda/Semana": 0, "Stock CD": 0, "Stock Tiendas": 0, "Stock Total": 0,
-            "Requerido": 0, "Sugerido Compra": 0, "Comprar Ahora": "NO",
-            "Riesgo": "", "Razon": "", "Modelo": "", "Campana": campaign_tag or "",
-            "Lead Time Dias": lead_time_days, "Cobertura Sem": coverage_weeks,
-            "Safety Sem": safety_weeks,
-        })
-
-    df = pd.DataFrame(rows)
-    df["SKU"] = df["SKU"].astype(str)
-    output = io.BytesIO()
-    with pd.ExcelWriter(output, engine="openpyxl") as writer:
-        df.to_excel(writer, index=False, sheet_name="Forecast Compra V2")
-        ws = writer.sheets["Forecast Compra V2"]
-        for cell in ws["A"]:
-            cell.number_format = "@"
-    output.seek(0)
-    ts = datetime.now().strftime('%Y%m%d_%H%M')
-    tag_part = f"_{campaign_tag.replace(' ', '_')}" if campaign_tag else ""
-    fname = f"forecast_compra_v2_{ts}{tag_part}.xlsx"
-    return send_file(output, as_attachment=True, download_name=fname,
-                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-
-
 @bp.route('/api/forecast_v2/chart_data', methods=['GET'])
 @login_required
 @require_permission('forecast_v2:view')
@@ -1122,7 +583,7 @@ def api_forecast_v2_chart_data():
 def api_forecast_v2():
     """Detailed forecast API for a specific SKU."""
     today = date.today()
-    sku_param = request.args.get('sku', '').strip()
+    sku_param = normalize_sku(request.args.get('sku', '').strip())
     if not sku_param:
         return jsonify({"error": "sku parameter is required"}), 400
 
@@ -1171,13 +632,9 @@ def api_forecast_v2():
                     .order_by(SalesWeeklyAgg.week_start).all())
     history_data = [{"week": str(r.week_start), "units": int(r.units)} for r in history_rows]
 
-    if len(history_data) >= 4:
-        last4 = [h['units'] for h in history_data[-4:]]
-        avg_last4 = sum(last4) / 4.0
-    elif history_data:
-        avg_last4 = sum(h['units'] for h in history_data) / len(history_data)
-    else:
-        avg_last4 = 0
+    # Media móvil ponderada con recorte de outliers (ver estimate_weekly_demand).
+    # El nombre avg_last4 se conserva por compatibilidad con el contrato JSON/front-end.
+    avg_last4 = estimate_weekly_demand([h['units'] for h in history_data])
 
     if not history_data:
         log_audit(action='forecast_v2.run', status='success',
@@ -1210,24 +667,16 @@ def api_forecast_v2():
     bands_lower = [max(0, round(avg_last4 - 1.5 * std_dev)) for _ in range(horizon_weeks)]
     bands_upper = [round(avg_last4 + 1.5 * std_dev) for _ in range(horizon_weeks)]
 
-    latest_cd_date = db.session.query(db.func.max(StockCD.as_of_date)).scalar() or today
-    cd_row = (db.session.query(db.func.sum(StockCD.quantity).label('qty'))
-              .filter(StockCD.product_id == product.id, StockCD.as_of_date == latest_cd_date)
-              .first())
-    stock_cd = int(cd_row.qty) if cd_row and cd_row.qty else 0
+    stock_cd = get_cd_operational_stock(product.id)
 
-    latest_store_date = db.session.query(db.func.max(StockSnapshot.as_of_date)).scalar() or today
-    store_stock_q = (
-        db.session.query(db.func.sum(StockSnapshot.quantity).label('qty'))
-        .filter(StockSnapshot.product_id == product.id,
-                StockSnapshot.as_of_date == latest_store_date)
-    )
     if store_param:
         store_obj = Store.query.filter_by(name=store_param).first()
-        if store_obj:
-            store_stock_q = store_stock_q.filter(StockSnapshot.store_id == store_obj.id)
-    store_row = store_stock_q.first()
-    stock_stores = int(store_row.qty) if store_row and store_row.qty else 0
+        stock_stores = get_store_operational_stock(store_obj.id, product.id) if store_obj else 0
+    else:
+        stock_stores = sum(
+            qty for (_sid, pid), qty in get_store_operational_stock_bulk(product_ids=[product.id]).items()
+            if pid == product.id
+        )
     stock_total = stock_cd + stock_stores
 
     forecast_total = sum(f['units'] for f in forecast_data)
@@ -1337,7 +786,7 @@ def api_forecast_v2():
 def export_single_sku_forecast():
     """Export single SKU forecast to Excel."""
     today = date.today()
-    sku_param = request.args.get('sku', '').strip()
+    sku_param = normalize_sku(request.args.get('sku', '').strip())
     if not sku_param:
         flash('SKU requerido para exportar', 'warning')
         return redirect(url_for('forecast.purchase_forecast_v2'))
@@ -1370,26 +819,23 @@ def export_single_sku_forecast():
     history_weeks = 12
     history_cutoff = today - timedelta(days=history_weeks * 7)
     history_q = (
-        db.session.query(db.func.sum(SalesWeeklyAgg.units).label('units'))
+        db.session.query(SalesWeeklyAgg.week_start,
+                         db.func.sum(SalesWeeklyAgg.units).label('units'))
         .filter(SalesWeeklyAgg.product_id == product.id,
                 SalesWeeklyAgg.week_start >= history_cutoff)
     )
     if store_id_filter:
         history_q = history_q.filter(SalesWeeklyAgg.store_id == store_id_filter)
-    total_units = history_q.scalar() or 0
-    avg_weekly = total_units / history_weeks if history_weeks > 0 else 0
+    history_rows = (history_q.group_by(SalesWeeklyAgg.week_start)
+                    .order_by(SalesWeeklyAgg.week_start).all())
+    avg_weekly = estimate_weekly_demand([r.units for r in history_rows])
 
-    latest_cd_date = db.session.query(db.func.max(StockCD.as_of_date)).scalar() or today
-    cd_stock = db.session.query(db.func.sum(StockCD.quantity)).filter(
-        StockCD.product_id == product.id, StockCD.as_of_date == latest_cd_date
-    ).scalar() or 0
+    cd_stock = get_cd_operational_stock(product.id)
 
-    latest_store_date = db.session.query(db.func.max(StockSnapshot.as_of_date)).scalar() or today
-    store_stock_q = db.session.query(db.func.sum(StockSnapshot.quantity)).filter(
-        StockSnapshot.product_id == product.id, StockSnapshot.as_of_date == latest_store_date)
     if store_id_filter:
-        store_stock_q = store_stock_q.filter(StockSnapshot.store_id == store_id_filter)
-    store_stock = store_stock_q.scalar() or 0
+        store_stock = get_store_operational_stock(store_id_filter, product.id)
+    else:
+        store_stock = sum(get_store_operational_stock_bulk(product_ids=[product.id]).values())
     total_stock = int(cd_stock) + int(store_stock)
 
     sales_30d_map, sales_90d_map, sales_ever_map = get_lifecycle_sales_maps(store_id_filter)
@@ -1495,7 +941,7 @@ def api_forecast_batch():
     if not sku_list:
         return jsonify({"error": "No SKUs provided"}), 400
 
-    sku_list = list(dict.fromkeys(sku_list))[:500]
+    sku_list = list(dict.fromkeys(normalize_sku(s) for s in sku_list))[:500]
     products = Product.query.filter(Product.sku.in_(sku_list)).all()
     product_map = {p.sku: p for p in products}
     product_id_map = {p.id: p for p in products}
@@ -1518,25 +964,23 @@ def api_forecast_batch():
 
     history_weeks = 12
     history_cutoff = today - timedelta(days=history_weeks * 7)
-    sales_rows = (
-        db.session.query(SalesWeeklyAgg.product_id,
-                         db.func.sum(SalesWeeklyAgg.units).label('total_units'))
+    weekly_sales_rows = (
+        db.session.query(SalesWeeklyAgg.product_id, SalesWeeklyAgg.week_start,
+                         db.func.sum(SalesWeeklyAgg.units).label('units'))
         .filter(SalesWeeklyAgg.product_id.in_(all_product_ids),
                 SalesWeeklyAgg.week_start >= history_cutoff)
-        .group_by(SalesWeeklyAgg.product_id).all()
+        .group_by(SalesWeeklyAgg.product_id, SalesWeeklyAgg.week_start)
+        .order_by(SalesWeeklyAgg.week_start).all()
     )
-    sales_map = {r.product_id: r.total_units / history_weeks for r in sales_rows}
+    weekly_units_by_product = defaultdict(list)
+    for r in weekly_sales_rows:
+        weekly_units_by_product[r.product_id].append(r.units)
+    sales_map = {pid: estimate_weekly_demand(units) for pid, units in weekly_units_by_product.items()}
 
     cd_stock_map = get_cd_stock_map()
-    latest_store_date = db.session.query(db.func.max(StockSnapshot.as_of_date)).scalar() or today
-    store_rows = (
-        db.session.query(StockSnapshot.product_id,
-                         db.func.sum(StockSnapshot.quantity).label('qty'))
-        .filter(StockSnapshot.product_id.in_(all_product_ids),
-                StockSnapshot.as_of_date == latest_store_date)
-        .group_by(StockSnapshot.product_id).all()
-    )
-    store_stock_map = {r.product_id: int(r.qty) for r in store_rows}
+    store_stock_map = defaultdict(int)
+    for (_store_id, product_id), qty in get_store_operational_stock_bulk(product_ids=all_product_ids).items():
+        store_stock_map[product_id] += qty
 
     recent_cutoff = today - timedelta(days=30)
     recent_sales_rows = (
@@ -1798,30 +1242,27 @@ def api_forecast_category():
     lookback_start = today - timedelta(weeks=8)
 
     demand_q = db.session.query(
-        func.sum(SalesWeeklyAgg.units).label('total_units'),
-        func.count(func.distinct(SalesWeeklyAgg.week_start)).label('weeks_count')
+        SalesWeeklyAgg.week_start,
+        func.sum(SalesWeeklyAgg.units).label('units')
     ).filter(SalesWeeklyAgg.category == category,
              SalesWeeklyAgg.week_start >= lookback_start)
     if store_id:
         demand_q = demand_q.filter(SalesWeeklyAgg.store_id == store_id)
-    demand_result = demand_q.first()
-    total_units_sold = demand_result.total_units or 0
-    weeks_count = demand_result.weeks_count or 1
+    demand_rows = (demand_q.group_by(SalesWeeklyAgg.week_start)
+                   .order_by(SalesWeeklyAgg.week_start).all())
 
-    weekly_demand = round(total_units_sold / max(weeks_count, 1), 1)
+    weekly_demand = round(estimate_weekly_demand([r.units for r in demand_rows]), 1)
     horizon_demand = round(weekly_demand * horizon_weeks)
 
-    cd_stock_q = (db.session.query(func.sum(StockCD.quantity))
-                  .join(Product, StockCD.product_id == Product.id)
-                  .filter(Product.category == category))
-    stock_cd = cd_stock_q.scalar() or 0
+    category_product_ids = [
+        pid for (pid,) in db.session.query(Product.id).filter(Product.category == category).all()
+    ]
+    stock_cd = sum(get_cd_operational_stock_bulk(product_ids=category_product_ids).values())
 
-    store_stock_q = (db.session.query(func.sum(StockSnapshot.quantity))
-                     .join(Product, StockSnapshot.product_id == Product.id)
-                     .filter(Product.category == category))
-    if store_id:
-        store_stock_q = store_stock_q.filter(StockSnapshot.store_id == store_id)
-    stock_stores = store_stock_q.scalar() or 0
+    store_ids = [store_id] if store_id else None
+    stock_stores = sum(
+        get_store_operational_stock_bulk(store_ids=store_ids, product_ids=category_product_ids).values()
+    )
     total_stock = stock_cd + stock_stores
 
     safety_stock = round(weekly_demand * lead_time_weeks * safety_pct)
@@ -1862,17 +1303,14 @@ def api_forecast_category():
     redistribute_potential = 0
     purchase_required = deficit
     if stock_stores > 0 and stock_cd < deficit:
-        store_stats = (
-            db.session.query(
-                func.max(StockSnapshot.quantity).label('max_qty'),
-                func.min(StockSnapshot.quantity).label('min_qty'),
-                func.avg(StockSnapshot.quantity).label('avg_qty')
-            ).join(Product, StockSnapshot.product_id == Product.id)
-            .filter(Product.category == category, StockSnapshot.quantity > 0)
-            .first()
-        )
-        if store_stats and store_stats.max_qty and store_stats.avg_qty:
-            imbalance = store_stats.max_qty - store_stats.avg_qty
+        store_qtys = [
+            qty for qty in get_store_operational_stock_bulk(product_ids=category_product_ids).values()
+            if qty > 0
+        ]
+        if store_qtys:
+            max_qty = max(store_qtys)
+            avg_qty = sum(store_qtys) / len(store_qtys)
+            imbalance = max_qty - avg_qty
             if imbalance > 0:
                 redistribute_potential = min(int(imbalance * 0.5), deficit)
                 purchase_required = max(0, deficit - redistribute_potential)
@@ -1920,22 +1358,12 @@ def api_forecast_category():
         )
         sku_demand_map = {r.product_id: r.units_4w or 0 for r in sku_demand_q}
 
-        sku_cd_stock_q = (
-            db.session.query(StockCD.product_id, func.sum(StockCD.quantity).label('cd_qty'))
-            .filter(StockCD.product_id.in_(product_ids))
-            .group_by(StockCD.product_id).all()
-        )
-        sku_cd_map = {r.product_id: r.cd_qty or 0 for r in sku_cd_stock_q}
+        sku_cd_map = get_cd_operational_stock_bulk(product_ids=product_ids)
 
-        sku_store_stock_q = (
-            db.session.query(StockSnapshot.product_id,
-                             func.sum(StockSnapshot.quantity).label('store_qty'))
-            .filter(StockSnapshot.product_id.in_(product_ids))
-        )
-        if store_id:
-            sku_store_stock_q = sku_store_stock_q.filter(StockSnapshot.store_id == store_id)
-        sku_store_stock_q = sku_store_stock_q.group_by(StockSnapshot.product_id).all()
-        sku_store_map = {r.product_id: r.store_qty or 0 for r in sku_store_stock_q}
+        sku_store_map = defaultdict(int)
+        store_ids = [store_id] if store_id else None
+        for (_sid, pid), qty in get_store_operational_stock_bulk(store_ids=store_ids, product_ids=product_ids).items():
+            sku_store_map[pid] += qty
 
         norm_alerts = compute_alerts_normalized()
         breakage_skus = {a.sku_id.upper() for a in norm_alerts if a.alert_type == 'BREAKAGE'}
@@ -2021,39 +1449,41 @@ def api_forecast_category_batch():
         return jsonify({"error": "No categories provided"}), 400
 
     lookback_start = today - timedelta(weeks=8)
-    demand_data = (
-        db.session.query(SalesWeeklyAgg.category,
-                         func.sum(SalesWeeklyAgg.units).label('total_units'),
-                         func.count(func.distinct(SalesWeeklyAgg.week_start)).label('weeks_count'))
+    weekly_demand_data = (
+        db.session.query(SalesWeeklyAgg.category, SalesWeeklyAgg.week_start,
+                         func.sum(SalesWeeklyAgg.units).label('units'))
         .filter(SalesWeeklyAgg.category.in_(category_list),
                 SalesWeeklyAgg.week_start >= lookback_start)
-        .group_by(SalesWeeklyAgg.category).all()
+        .group_by(SalesWeeklyAgg.category, SalesWeeklyAgg.week_start)
+        .order_by(SalesWeeklyAgg.week_start).all()
     )
-    demand_map = {d.category: {'units': d.total_units or 0, 'weeks': d.weeks_count or 1}
-                  for d in demand_data}
+    weekly_units_by_category = defaultdict(list)
+    for row in weekly_demand_data:
+        weekly_units_by_category[row.category].append(row.units)
 
-    cd_stock_data = (
-        db.session.query(Product.category, func.sum(StockCD.quantity).label('stock'))
-        .join(StockCD, Product.id == StockCD.product_id)
-        .filter(Product.category.in_(category_list))
-        .group_by(Product.category).all()
-    )
-    cd_map = {d.category: d.stock or 0 for d in cd_stock_data}
+    products_by_category = db.session.query(Product.id, Product.category).filter(
+        Product.category.in_(category_list)
+    ).all()
+    category_by_pid = {pid: cat for pid, cat in products_by_category}
+    all_cat_product_ids = list(category_by_pid.keys())
 
-    store_stock_data = (
-        db.session.query(Product.category, func.sum(StockSnapshot.quantity).label('stock'))
-        .join(StockSnapshot, Product.id == StockSnapshot.product_id)
-        .filter(Product.category.in_(category_list))
-        .group_by(Product.category).all()
-    )
-    store_map = {d.category: d.stock or 0 for d in store_stock_data}
+    cd_map = defaultdict(int)
+    for pid, qty in get_cd_operational_stock_bulk(product_ids=all_cat_product_ids).items():
+        cat = category_by_pid.get(pid)
+        if cat:
+            cd_map[cat] += qty
+
+    store_map = defaultdict(int)
+    for (_sid, pid), qty in get_store_operational_stock_bulk(product_ids=all_cat_product_ids).items():
+        cat = category_by_pid.get(pid)
+        if cat:
+            store_map[cat] += qty
 
     results = []
     buy_now_count = review_count = do_not_buy_count = 0
 
     for cat in category_list:
-        demand_info = demand_map.get(cat, {'units': 0, 'weeks': 1})
-        weekly_demand = round(demand_info['units'] / max(demand_info['weeks'], 1), 1)
+        weekly_demand = round(estimate_weekly_demand(weekly_units_by_category.get(cat, [])), 1)
         horizon_demand = round(weekly_demand * horizon_weeks)
         stock_cd = cd_map.get(cat, 0)
         stock_stores = store_map.get(cat, 0)
@@ -2137,18 +1567,18 @@ def export_cd_remanente():
              .filter(Prediction.run_id == run_id).distinct().all())
     product_ids = [p.product_id for p in preds]
 
-    cd_rows = (
-        db.session.query(StockCD, Product)
-        .join(Product, StockCD.product_id == Product.id)
-        .filter(StockCD.as_of_date == today, StockCD.product_id.in_(product_ids))
+    cd_operational = get_cd_operational_stock_bulk(product_ids=product_ids)
+    products = (
+        db.session.query(Product)
+        .filter(Product.id.in_(product_ids))
         .order_by(Product.sku.asc())
         .all()
     )
 
     data = [{"SKU": prod.sku, "Producto": prod.name,
-              "Stock CD disponible": cd.quantity,
+              "Stock CD disponible": cd_operational.get(prod.id, 0),
               "Corrida": run_id[:8], "Fecha": today.strftime("%Y-%m-%d")}
-            for cd, prod in cd_rows]
+            for prod in products]
 
     if not data:
         data.append({"SKU": "", "Producto": "", "Stock CD disponible": "",

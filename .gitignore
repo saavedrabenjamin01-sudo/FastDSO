@@ -38,3 +38,8 @@ Thumbs.db
 
 # Rebalancing trace files
 rebal_traces/
+.vercel
+.env*
+
+# Supabase CLI local link state
+supabase/.temp/
